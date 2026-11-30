@@ -5,6 +5,8 @@ import os
 import tempfile
 import unittest
 
+from osgeo import gdal, osr
+from pyearth.gis.gdal.read.raster.gdal_read_raster_file import gdal_read_raster_file
 from pyearthmesh.classes.hexagon import pyhexagon
 from pyearthmesh.classes.latlon import pylatlon
 from pyearthmesh.classes.link import pycelllink
@@ -53,6 +55,7 @@ class TestPyEarthIntegration(unittest.TestCase):
         self.assertIsNotNone(pyedge)
         self.assertIsNotNone(pyvertex)
         self.assertIsNotNone(flowlinecase)
+        self.assertIsNotNone(gdal_read_raster_file)
         self.assertIsNotNone(convert_gcs_attributes_to_cell)
         self.assertIsNotNone(read_flowline_vector)
 
@@ -309,6 +312,39 @@ class TestPyEarthIntegration(unittest.TestCase):
 
             export_vertex_to_vector([v1, v2], vx_out)
             self.assertTrue(os.path.isfile(vx_out))
+
+    def test_set_boundary_based_on_dem_raster(self):
+        """Test setting case boundary from a DEM raster using gdal_read_raster_file."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            dem_path = os.path.join(tmpdir, "test_dem.tif")
+            driver = gdal.GetDriverByName("GTiff")
+            ds = driver.Create(dem_path, 10, 20, 1, gdal.GDT_Float32)
+            # Origin (-77.0, 41.0), pixel size (0.1, -0.1) -> extent [-77.0, -76.0] x [39.0, 41.0]
+            ds.SetGeoTransform((-77.0, 0.1, 0.0, 41.0, 0.0, -0.1))
+            srs = osr.SpatialReference()
+            srs.ImportFromEPSG(4326)
+            ds.SetProjection(srs.ExportToWkt())
+            ds.GetRasterBand(1).Fill(100.0)
+            ds.FlushCache()
+            ds = None
+
+            case = flowlinecase(
+                {
+                    "sModel": "pyflowline",
+                    "sDate": "20260101",
+                    "iFlag_simplification": 0,
+                    "sFilename_dem": dem_path,
+                    "sWorkspace_output": tmpdir,
+                },
+                iFlag_create_directory_in=0,
+            )
+            case.pProjection_model = srs.ExportToWkt()
+            case.pyflowline_set_boundary_based_on_dem(dem_path)
+
+            self.assertAlmostEqual(case.dLongitude_left, -77.0, places=5)
+            self.assertAlmostEqual(case.dLongitude_right, -76.0, places=5)
+            self.assertAlmostEqual(case.dLatitude_bot, 39.0, places=5)
+            self.assertAlmostEqual(case.dLatitude_top, 41.0, places=5)
 
 
 if __name__ == "__main__":

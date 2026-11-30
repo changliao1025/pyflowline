@@ -16,7 +16,7 @@ from pyearth.gis.gdal.gdal_check_file_type import gdal_check_file_type
 from pyearth.gis.gdal.read.raster.gdal_get_raster_spatial_reference import (
     gdal_get_raster_spatial_reference_wkt,
 )
-from pyearth.gis.gdal.read.raster.gdal_read_geotiff_file import gdal_read_geotiff_file
+from pyearth.gis.gdal.read.raster.gdal_read_raster_file import gdal_read_raster_file
 from pyearth.gis.gdal.read.vector.gdal_get_vector_boundary import gdal_get_vector_boundary
 from pyearth.gis.gdal.read.vector.gdal_get_vector_spatial_reference import (
     gdal_get_vector_spatial_reference_wkt,
@@ -662,7 +662,7 @@ class flowlinecase:
 
     def pyflowline_set_boundary_based_on_dem(self, sFilename_dem):
         if os.path.isfile(sFilename_dem):
-            dummy = gdal_read_geotiff_file(self.sFilename_dem, iFlag_metadata_only=1)
+            dummy = gdal_read_raster_file(sFilename_dem, metadata_only=True)
             dPixelWidth = dummy["pixelWidth"]
             pPixelHeight = dummy["pixelHeight"]
             dOriginX = dummy["originX"]

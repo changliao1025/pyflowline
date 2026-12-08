@@ -528,13 +528,13 @@ class flowlinecase:
                     if (
                         rel_candidate.is_file()
                         or rel_candidate.with_suffix(".yaml").is_file()
-                        or rel_candidate.with_suffix(".json").is_file()
+                        or rel_candidate.with_suffix(".yml").is_file()
                     ):
                         basin_candidate = str(rel_candidate)
                 try:
                     resolved_basin_file = _resolve_config_path(
                         basin_candidate,
-                        candidates=("basins.yaml", "basins.yml", "basins.json"),
+                        candidates=("basins.yaml", "basins.yml"),
                     )
                 except Exception:
                     resolved_basin_file = Path(basin_candidate)
@@ -603,13 +603,13 @@ class flowlinecase:
                     if (
                         rel_candidate.is_file()
                         or rel_candidate.with_suffix(".yaml").is_file()
-                        or rel_candidate.with_suffix(".json").is_file()
+                        or rel_candidate.with_suffix(".yml").is_file()
                     ):
                         jigsaw_candidate = str(rel_candidate)
                 try:
                     resolved_jigsaw = _resolve_config_path(
                         jigsaw_candidate,
-                        candidates=("jigsaw.yaml", "jigsaw.yml", "jigsaw.json"),
+                        candidates=("jigsaw.yaml", "jigsaw.yml"),
                     )
                     if resolved_jigsaw.is_file():
                         self.aConfig_jigsaw = JigsawConfigManager.load_config(resolved_jigsaw)
@@ -1490,14 +1490,11 @@ class flowlinecase:
         print(self.tojson())
         return
 
-    def pyflowline_export_config(
-        self, sFilename_output_in=None, fmt="yaml", iFlag_export_basin_in=1
-    ):
-        """Export the configuration to a YAML or JSON file.
+    def pyflowline_export_config(self, sFilename_output_in=None, iFlag_export_basin_in=1):
+        """Export the configuration to a YAML file.
 
         Args:
             sFilename_output_in (str or Path, optional): Output destination.
-            fmt (str, optional): Target format ('yaml' or 'json'). Defaults to 'yaml'.
             iFlag_export_basin_in (int, optional): Whether to also export member basins.
         """
         from pyflowline.configuration.config_manager import _dump_config_file
@@ -1506,20 +1503,15 @@ class flowlinecase:
             sFilename_output = str(sFilename_output_in)
             sPath_current = Path(sFilename_output).parent
         else:
-            ext = ".json" if fmt == "json" else ".yaml"
-            sFilename_output = os.path.join(self.sWorkspace_output, f"configuration{ext}")
+            sFilename_output = os.path.join(self.sWorkspace_output, "configuration.yaml")
             sPath_current = Path(self.sWorkspace_output)
 
         out_path = Path(sFilename_output)
-        if fmt is None:
-            fmt = "json" if out_path.suffix.lower() == ".json" else "yaml"
-        ext = ".json" if fmt == "json" else ".yaml"
 
         if iFlag_export_basin_in == 1:
-            sName = f"configuration_basin{ext}"
-            sFilename_configuration = str(sPath_current / sName)
+            sFilename_configuration = str(sPath_current / "configuration_basin.yaml")
             basin_dicts = [json.loads(ob.tojson()) for ob in self.aBasin]
-            _dump_config_file(basin_dicts, Path(sFilename_configuration), fmt=fmt)
+            _dump_config_file(basin_dicts, Path(sFilename_configuration))
             self.sFilename_basins = sFilename_configuration
 
         if self.iFlag_standalone != 1 and sFilename_output_in is None:
@@ -1540,52 +1532,45 @@ class flowlinecase:
 
         clean_json_str = json.dumps(obj, cls=CaseClassEncoder)
         clean_dict = json.loads(clean_json_str)
-        _dump_config_file(clean_dict, out_path, fmt=fmt)
+        _dump_config_file(clean_dict, out_path)
         return
 
     def pyflowline_export_config_to_yaml(self, sFilename_output_in=None, iFlag_export_basin_in=1):
-        """Export the configuration to a YAML file (primary format)."""
+        """Export the configuration to a YAML file."""
         return self.pyflowline_export_config(
             sFilename_output_in=sFilename_output_in,
-            fmt="yaml",
             iFlag_export_basin_in=iFlag_export_basin_in,
         )
 
-    def pyflowline_export_basin_config(self, sFilename_output_in=None, fmt="yaml"):
-        """Export the member basin configurations to a YAML or JSON file.
+    def pyflowline_export_basin_config(self, sFilename_output_in=None):
+        """Export the member basin configurations to a YAML file.
 
         Args:
             sFilename_output_in (str or Path, optional): Output destination path.
-            fmt (str, optional): Target format ('yaml' or 'json'). Defaults to 'yaml'.
         """
         from pyflowline.configuration.config_manager import _dump_config_file
 
         if sFilename_output_in is not None:
             sFilename_output = str(sFilename_output_in)
         else:
-            ext = ".json" if fmt == "json" else ".yaml"
             if self.iFlag_standalone == 1:
-                sFilename_output = os.path.join(self.sWorkspace_output, f"configuration_basin{ext}")
+                sFilename_output = os.path.join(self.sWorkspace_output, "configuration_basin.yaml")
             else:
                 sFilename_output = os.path.join(
                     str(Path(self.sWorkspace_output).parent.absolute()),
-                    f"configuration_basin{ext}",
+                    "configuration_basin.yaml",
                 )
 
         out_path = Path(sFilename_output)
-        if fmt is None:
-            fmt = "json" if out_path.suffix.lower() == ".json" else "yaml"
 
         basin_dicts = [json.loads(ob.tojson()) for ob in self.aBasin]
-        _dump_config_file(basin_dicts, out_path, fmt=fmt)
+        _dump_config_file(basin_dicts, out_path)
         self.sFilename_basins = str(out_path)
         return
 
     def pyflowline_export_basin_config_to_yaml(self, sFilename_output_in=None):
-        """Export the member basin configuration to a YAML file (primary format)."""
-        return self.pyflowline_export_basin_config(
-            sFilename_output_in=sFilename_output_in, fmt="yaml"
-        )
+        """Export the member basin configuration to a YAML file."""
+        return self.pyflowline_export_basin_config(sFilename_output_in=sFilename_output_in)
 
     def pyflowline_clear_mesh_cache(self):
         """
@@ -1606,6 +1591,10 @@ class flowlinecase:
     mesh_generation = pyflowline_mesh_generation
     reconstruct_topological_relationship = pyflowline_reconstruct_topological_relationship
     export = pyflowline_export
+    export_config = pyflowline_export_config
+    export_config_to_yaml = pyflowline_export_config_to_yaml
+    export_basin_config = pyflowline_export_basin_config
+    export_basin_config_to_yaml = pyflowline_export_basin_config_to_yaml
     run = pyflowline_run
     change_model_parameter = pyflowline_change_model_parameter
     convert_flowline_to_vector = pyflowline_convert_flowline_to_geojson

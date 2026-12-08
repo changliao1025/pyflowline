@@ -30,7 +30,7 @@ The **Unified Configuration Manager Pattern** consolidates all path discovery, f
 ┌────────────────────────────────────────────────────────────────────────┐
 │            Unified Config Manager (config/config_manager.py)           │
 │  ├── 1. Package & Project Root Discovery (importlib.resources)         │
-│  ├── 2. Auto-Discovery (.yaml -> .yml -> .json / directory defaults)   │
+│  ├── 2. Auto-Discovery (.yaml -> .yml / directory defaults)            │
 │  ├── 3. OS Path Resolution (Darwin / Linux / Windows / default)        │
 │  ├── 4. Relative Path Resolution (relative to config file directory)   │
 │  ├── 5. Two-Tier Compiler Boundary (compile_workflow)                  │
@@ -70,7 +70,7 @@ A fundamental distinction in this architecture is the clean separation between *
 # ==============================================================================
 from pyflowline.configuration import load_workflow_config
 
-# Loads YAML/JSON, resolves OS/relative paths, compiles into backend dictionary
+# Loads YAML, resolves OS/relative paths, compiles into backend dictionary
 config = load_workflow_config("pyflowline_susquehanna_mpas.yaml")
 
 print(type(config))             # <class 'dict'>
@@ -239,16 +239,13 @@ case.run()
 ---
 
 ### 4.5 Pillar 5: First-Class Template Generation (`create_model_configuration`)
-Rather than maintaining loose, ad-hoc template generator scripts in `examples/` that drift, suffer from typos, or get left unmaintained, template generation is an intrinsic capability of `config_manager.py`. It produces either human-readable, sectioned YAML with paired basins or flat/sectioned JSON based on the destination file extension or `fmt` argument:
+Rather than maintaining loose, ad-hoc template generator scripts in `examples/` that drift, suffer from typos, or get left unmaintained, template generation is an intrinsic capability of `config_manager.py`. It produces human-readable, sectioned (or flat) YAML with paired basin YAML configurations:
 
 ```python
 from my_package import create_model_configuration
 
-# 1. Generate YAML template (primary)
+# Generate sectioned YAML template and accompanying *_basins.yaml
 create_model_configuration("workflow_config.yaml", mesh_type="hexagon")
-
-# 2. Generate JSON template (programmatic)
-create_model_configuration("workflow_config.json", mesh_type="mpas")
 ```
 
 ---
@@ -328,9 +325,9 @@ def _select_platform_path(value: Any) -> str:
 
 def _resolve_config_path(
     path_like: str | Path,
-    candidates: tuple[str, ...] = ("workflow_config.yaml", "workflow_config.yml", "workflow_config.json"),
+    candidates: tuple[str, ...] = ("workflow_config.yaml", "workflow_config.yml"),
 ) -> Path:
-    """Resolve file path supporting directory lookup and extensionless stems."""
+    """Resolve YAML file path supporting directory lookup and extensionless stems."""
     path = Path(path_like).expanduser().resolve()
 
     if path.is_file():
@@ -344,7 +341,7 @@ def _resolve_config_path(
         raise FileNotFoundError(f"Directory {path} contains none of: {candidates}")
 
     # Check extension stems
-    for ext in (".yaml", ".yml", ".json"):
+    for ext in (".yaml", ".yml"):
         with_ext = path.with_suffix(ext)
         if with_ext.is_file():
             return with_ext
@@ -353,34 +350,34 @@ def _resolve_config_path(
 
 
 def _parse_config_file(path: Path) -> dict[str, Any] | list[Any]:
-    """Parse YAML or JSON configuration file."""
+    """Parse YAML configuration file."""
     if not path.is_file():
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
-    text = path.read_text(encoding="utf-8")
-    ext = path.suffix.lower()
+    if path.suffix.lower() == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({path}). "
+            "Please migrate your configuration to YAML (.yaml / .yml)."
+        )
 
-    if ext in (".yaml", ".yml"):
-        if not HAVE_YAML:
-            raise ImportError("PyYAML is required to parse .yaml/.yml files: pip install pyyaml")
-        return yaml.safe_load(text) or {}
-
-    return json.loads(text)
+    if not HAVE_YAML:
+        raise ImportError("PyYAML is required to parse .yaml/.yml files: pip install pyyaml")
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
 
 
-def _dump_config_file(data: Any, path: Path, fmt: str | None = None) -> None:
-    """Dump configuration data to YAML or JSON."""
-    ext = path.suffix.lower()
-    use_yaml = (fmt == "yaml") or (fmt is None and ext in (".yaml", ".yml"))
+def _dump_config_file(data: Any, path: Path) -> None:
+    """Dump user-facing configuration data to YAML."""
+    if path.suffix.lower() == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({path}). "
+            "Use a .yaml or .yml extension instead."
+        )
+    if not HAVE_YAML:
+        raise ImportError("PyYAML is required to dump .yaml/.yml files: pip install pyyaml")
 
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as f:
-        if use_yaml:
-            if not HAVE_YAML:
-                raise ImportError("PyYAML is required to dump .yaml/.yml files: pip install pyyaml")
-            yaml.dump(data, f, sort_keys=False, default_flow_style=False)
-        else:
-            json.dump(data, f, indent=4)
+        yaml.safe_dump(data, f, sort_keys=False, default_flow_style=False)
 
 
 # ==============================================================================
@@ -464,25 +461,20 @@ def create_model_configuration(
     workspace_input: str | Path | None = None,
     workspace_output: str | Path | None = None,
     n_outlets: int = 1,
-    fmt: str | None = None,
     sectioned: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Generate a template workflow configuration file in YAML or JSON."""
+    """Generate a template workflow configuration file in YAML."""
     dest_path = Path(filename).expanduser().resolve()
+    if dest_path.suffix.lower() == ".json":
+        raise ValueError(f"JSON configuration files are no longer supported ({dest_path}).")
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if fmt is None:
-        ext = dest_path.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-    else:
-        fmt = fmt.lower()
 
     date_str = date or datetime.date.today().strftime("%Y%m%d")
     ws_in = str(workspace_input) if workspace_input else str(dest_path.parent / "input")
     ws_out = str(workspace_output) if workspace_output else str(dest_path.parent / "output")
 
-    if fmt in ("yaml", "yml") and sectioned:
+    if sectioned:
         config_data = {
             "workflow": {
                 "mesh_type": mesh_type.lower(),
@@ -512,7 +504,7 @@ def create_model_configuration(
         }
         config_data.update(kwargs)
 
-    _dump_config_file(config_data, dest_path, fmt=fmt)
+    _dump_config_file(config_data, dest_path)
     return config_data
 
 

@@ -1,16 +1,18 @@
-"""Unit tests for YAML configuration support in pyflowline.
+"""Unit tests for YAML-only configuration support in pyflowline.
 
 Tests verify:
-- Parsing YAML workflow and basin configs with comments
-- Auto-discovery of extensions (.yaml, .yml, .json) and directories
-- Dual-format parity between YAML and JSON
+- Parsing YAML workflow, basin, and JIGSAW configs with comments
+- Auto-discovery of extensions (.yaml, .yml) and directories
+- Rejection of legacy .json configuration files with ValueError
+- Loading all repository example/input YAML configurations
 - Inline basin specifications inside YAML case files
-- Runtime parameter overrides in YAML and JSON
-- Exporting configurations to YAML and JSON
+- Runtime parameter overrides and change_config_key_value updates
+- Template generation (create_model_configuration) and YAML config export
 """
 
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,14 +20,20 @@ from pathlib import Path
 from pyflowline.configuration import (
     BasinConfigManager,
     FlowlineConfigManager,
+    JigsawConfigManager,
+    change_config_key_value,
+    create_model_configuration,
+    create_pyflowline_template_configuration_file,
+    dump_pyflowline_config,
     load_configuration,
     load_pyflowline_config,
     pyflowline_read_configuration_file,
 )
+from pyflowline.configuration.config_manager import _dump_config_file, _parse_config_file
 
 
 class TestYAMLConfiguration(unittest.TestCase):
-    """Test suite for YAML and JSON configuration loading and compiling."""
+    """Test suite for YAML-only configuration loading, compiling, and exporting."""
 
     def test_yaml_case_loading_with_comments(self):
         """Test loading a case YAML file containing inline and block comments."""
@@ -121,6 +129,35 @@ paths:
             self.assertEqual(b["iFlag_debug"], 1)
             self.assertEqual(b["sFilename_flowline_filter"], "./flowline.geojson")
 
+    def test_json_configuration_rejected(self):
+        """Test that loading, dumping, or generating .json configuration files raises ValueError."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            json_path = tmp_path / "legacy_config.json"
+            json_path.write_text('{"sMesh_type": "hexagon"}', encoding="utf-8")
+
+            with self.assertRaises(ValueError):
+                _parse_config_file(json_path)
+
+            with self.assertRaises(ValueError):
+                load_pyflowline_config(json_path)
+
+            with self.assertRaises(ValueError):
+                load_configuration(json_path)
+
+            with self.assertRaises(ValueError):
+                _dump_config_file({"sMesh_type": "hexagon"}, tmp_path / "out.json")
+
+            with self.assertRaises(ValueError):
+                dump_pyflowline_config({"sMesh_type": "hexagon"}, tmp_path / "out2.json")
+
+            with self.assertRaises(ValueError):
+                create_model_configuration(tmp_path / "template.json")
+
+            # Extensionless lookup should not resolve to .json
+            with self.assertRaises(FileNotFoundError):
+                load_pyflowline_config(tmp_path / "legacy_config")
+
     def test_inline_basins_in_case_yaml(self):
         """Test defining basins directly inline within the case YAML file."""
         yaml_content = """workflow:
@@ -173,7 +210,7 @@ basins:
             self.assertAlmostEqual(case.aBasin[1].dLongitude_outlet_degree, -76.8)
 
     def test_extensionless_and_directory_discovery(self):
-        """Test auto-discovery of .yaml / .yml / .json and directory configurations."""
+        """Test auto-discovery of .yaml / .yml and directory configurations."""
         with tempfile.TemporaryDirectory() as tmpdir:
             case_dir = Path(tmpdir) / "my_case"
             case_dir.mkdir()
@@ -192,28 +229,30 @@ basins:
             cfg2 = load_pyflowline_config(stem_path)
             self.assertEqual(cfg2["sMesh_type"], "latlon")
 
-    def test_yaml_and_json_parity(self):
-        """Test that equivalent YAML and JSON files compile to identical case configurations."""
-        base_dir = Path(__file__).resolve().parent.parent / "data" / "susquehanna" / "input"
-        mesh_types = ["latlon", "hexagon", "square", "mpas"]
-
-        for mesh in mesh_types:
-            yaml_path = base_dir / f"pyflowline_susquehanna_{mesh}.yaml"
-            json_path = base_dir / f"pyflowline_susquehanna_{mesh}.json"
-
+    def test_load_repository_yaml_configs(self):
+        """Test that all repository Susquehanna and Huanghe YAML configs load cleanly."""
+        repo_root = Path(__file__).resolve().parent.parent
+        susq_dir = repo_root / "data" / "susquehanna" / "input"
+        for mesh in ("latlon", "hexagon", "square", "mpas"):
+            yaml_path = susq_dir / f"pyflowline_susquehanna_{mesh}.yaml"
             self.assertTrue(yaml_path.is_file(), f"Missing {yaml_path}")
-            self.assertTrue(json_path.is_file(), f"Missing {json_path}")
+            cfg = load_pyflowline_config(yaml_path)
+            self.assertEqual(cfg["sMesh_type"], mesh)
+            self.assertIn("sWorkspace_output", cfg)
 
-            cfg_yaml = load_pyflowline_config(yaml_path)
-            cfg_json = load_pyflowline_config(json_path)
+            # Ensure legacy .json duplicate was removed
+            self.assertFalse((susq_dir / f"pyflowline_susquehanna_{mesh}.json").exists())
 
-            # Verify core modeling keys match
-            self.assertEqual(cfg_yaml["sMesh_type"], cfg_json["sMesh_type"])
-            self.assertEqual(cfg_yaml["iCase_index"], cfg_json["iCase_index"])
-            self.assertEqual(cfg_yaml["dResolution_meter"], cfg_json["dResolution_meter"])
-            self.assertEqual(cfg_yaml["iFlag_create_mesh"], cfg_json["iFlag_create_mesh"])
-            self.assertEqual(cfg_yaml["iFlag_simplification"], cfg_json["iFlag_simplification"])
-            self.assertEqual(cfg_yaml["iFlag_intersect"], cfg_json["iFlag_intersect"])
+        self.assertFalse((susq_dir / "pyflowline_susquehanna_basins.json").exists())
+        self.assertFalse((susq_dir / "jigsaw.json").exists())
+
+        jigsaw_cfg = JigsawConfigManager.load_config(susq_dir / "jigsaw.yaml")
+        self.assertEqual(jigsaw_cfg["geom_mshID"], "ellipsoid-mesh")
+
+        huanghe_yaml = repo_root / "examples" / "huanghe" / "pyflowline_huanghe_mpas.yaml"
+        if huanghe_yaml.is_file():
+            cfg_hh = load_pyflowline_config(huanghe_yaml)
+            self.assertEqual(cfg_hh["sMesh_type"], "mpas")
 
     def test_runtime_parameter_overrides(self):
         """Test overriding configuration parameters at runtime without modifying disk file."""
@@ -285,12 +324,10 @@ paths:
             case_path = tmp_path / "case_workflow.yaml"
             case_path.write_text(case_yaml_content, encoding="utf-8")
 
-            # Test load_pyflowline_config detects multiple basins from external file
             cfg = load_pyflowline_config(case_path)
             self.assertEqual(cfg["nOutlet"], 2)
             self.assertEqual(cfg["iFlag_multiple_outlet"], 1)
 
-            # Test flowlinecase instantiation loads both basins
             case = pyflowline_read_configuration_file(case_path, iFlag_create_directory_in=0)
             self.assertEqual(case.nOutlet, 2)
             self.assertEqual(len(case.aBasin), 2)
@@ -299,60 +336,82 @@ paths:
             self.assertAlmostEqual(case.aBasin[0].dLongitude_outlet_degree, 119.1729)
             self.assertAlmostEqual(case.aBasin[1].dLongitude_outlet_degree, 118.5000)
 
-    def test_case_and_basin_yaml_export(self):
-        """Test exporting case and basin objects to YAML and reloading."""
+    def test_template_creation_change_key_and_yaml_export(self):
+        """Test creating YAML templates, modifying keys via change_config_key_value, and exporting."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            out_case_yaml = Path(tmpdir) / "exported_case.yaml"
-            out_basin_yaml = Path(tmpdir) / "exported_basin.yaml"
+            tmp_path = Path(tmpdir)
+            out_case_yaml = tmp_path / "exported_case.yaml"
+            out_basin_yaml = tmp_path / "exported_basin.yaml"
 
-            # Create template case
-            case = FlowlineConfigManager.create_template_config(
+            # Create template case and basins
+            case_cfg = FlowlineConfigManager.create_template_config(
                 out_case_yaml,
                 custom_values={"sMesh_type": "hexagon", "iCase_index": 2},
             )
-            self.assertIsNotNone(case)
+            self.assertIsNotNone(case_cfg)
             self.assertTrue(out_case_yaml.is_file())
 
-            # Create template basins
             basins = BasinConfigManager.create_multiple_basins(out_basin_yaml, 2)
             self.assertEqual(len(basins), 2)
             self.assertTrue(out_basin_yaml.is_file())
 
-            # Reload
+            # Update values via change_config_key_value
+            change_config_key_value(out_case_yaml, "iCase_index", 7)
+            change_config_key_value(
+                out_basin_yaml, "dAccumulation_threshold", 75000.0, iFlag_basin_in=1
+            )
+
             reloaded_case = load_pyflowline_config(out_case_yaml)
             self.assertEqual(reloaded_case["sMesh_type"], "hexagon")
-            self.assertEqual(reloaded_case["iCase_index"], 2)
+            self.assertEqual(reloaded_case["iCase_index"], 7)
 
             reloaded_basins = BasinConfigManager.load_config(out_basin_yaml)
             self.assertEqual(len(reloaded_basins), 2)
-            self.assertEqual(reloaded_basins[0]["lBasinID"], 1)
-            self.assertEqual(reloaded_basins[1]["lBasinID"], 2)
+            self.assertEqual(reloaded_basins[0]["dAccumulation_threshold"], 75000.0)
 
-            # Test pyflowline_export_config_to_yaml and pyflowline_export_basin_config_to_yaml on case object
+            # Test create_pyflowline_template_configuration_file with legacy kwargs
+            tmpl_yaml = tmp_path / "template_hexagon.yaml"
+            tmpl_data = create_pyflowline_template_configuration_file(
+                tmpl_yaml,
+                sWorkspace_input=str(tmp_path / "in"),
+                sWorkspace_output=str(tmp_path / "out"),
+                iFlag_use_mesh_dem_in=1,
+                sMesh_type_in="square",
+                iCase_index_in=4,
+                dResolution_meter_in=12000.0,
+                sDate_in="20260101",
+            )
+            self.assertTrue(tmpl_yaml.is_file())
+            self.assertTrue((tmp_path / "template_hexagon_basins.yaml").is_file())
+            self.assertEqual(tmpl_data["workflow"]["mesh_type"], "square")
+            self.assertEqual(tmpl_data["workflow"]["case_index"], 4)
+
+            # Test export_config and export_basin_config on flowlinecase
             from pyflowline.classes.pycase import flowlinecase
 
             oCase = flowlinecase(reloaded_case, iFlag_create_directory_in=0)
             oCase.aBasin = basins
 
-            case_export_file = Path(tmpdir) / "case_method_export.yaml"
-            basin_export_file = Path(tmpdir) / "basin_method_export.yaml"
+            case_export_file = tmp_path / "case_method_export.yaml"
+            basin_export_file = tmp_path / "basin_method_export.yaml"
 
-            oCase.pyflowline_export_config_to_yaml(case_export_file)
+            oCase.export_config(case_export_file)
             self.assertTrue(case_export_file.is_file())
 
-            oCase.pyflowline_export_basin_config_to_yaml(basin_export_file)
+            oCase.export_basin_config(basin_export_file)
             self.assertTrue(basin_export_file.is_file())
 
+            with self.assertRaises(ValueError):
+                oCase.export_config(tmp_path / "bad_export.json")
+
     def test_unified_config_manager_and_aliases(self):
-        """Test unified config_manager, path_manager namespace, and cross-project pyflowline.config alias."""
-        # 1. Test pyflowline.config alias
+        """Test unified config_manager, path_manager namespace, and removal of change_json_key_value shim."""
         import pyflowline.config as pyflowline_config
 
         self.assertTrue(hasattr(pyflowline_config, "load_configuration"))
         self.assertTrue(hasattr(pyflowline_config, "create_workflow"))
         self.assertTrue(hasattr(pyflowline_config, "load_workflow_config"))
 
-        # 2. Test path resolution utilities
         from pyflowline.configuration import (
             path_manager,
             pyflowline_package_root,
@@ -366,7 +425,6 @@ paths:
         pkg_root = pyflowline_package_root()
         self.assertTrue(pkg_root.is_dir())
 
-        # 3. Test legacy submodule import compatibility shims
         import pyflowline.configuration.path_manager as pm_mod
 
         self.assertEqual(pm_mod.pyflowline_project_root(), root)
@@ -375,6 +433,7 @@ paths:
         )
 
         self.assertTrue(callable(read_fn))
+        self.assertNotIn("pyflowline.configuration.change_json_key_value", sys.modules)
 
 
 if __name__ == "__main__":

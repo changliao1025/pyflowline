@@ -30,6 +30,7 @@ requirements:
     - matplotlib-base
     - gdal
     - netCDF4
+    - pyyaml
 
 test:
   imports:

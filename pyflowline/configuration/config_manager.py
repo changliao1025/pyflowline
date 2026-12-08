@@ -69,6 +69,10 @@ def pyflowline_project_root() -> Path:
         ) from exc
 
 
+package_root = pyflowline_package_root
+project_root = pyflowline_project_root
+
+
 def join_project_path(*args: str) -> Path:
     """Join components of a path relative to the project root."""
     return pyflowline_project_root().joinpath(*args)
@@ -90,12 +94,9 @@ path_manager = _PathManagerNamespace()
 # ==============================================================================
 # PyFlowline Workflow Configuration Manager
 #
-# Primary specification format is YAML (.yaml / .yml) to allow inline and block
-# comments (#), making workflow specifications transparent, readable, and
-# user-friendly for both case and basin configurations.
-#
-# JSON (.json) is fully supported for programmatic workflows and backward
-# compatibility.
+# User-facing specification format is YAML (.yaml / .yml) to allow inline and
+# block comments (#), making workflow specifications transparent, readable, and
+# user-friendly for case, basin, and JIGSAW configurations.
 # ==============================================================================
 
 DEFAULT_BASIN_CONFIG: dict[str, Any] = {
@@ -201,12 +202,9 @@ def _resolve_config_path(
         "workflow_config.yml",
         "configuration.yaml",
         "configuration.yml",
-        "pyflowline_config.json",
-        "workflow_config.json",
-        "configuration.json",
     ),
 ) -> Path:
-    """Resolve configuration file path handling directories and missing extensions."""
+    """Resolve YAML configuration file path handling directories and missing extensions."""
     path = Path(filename).expanduser().resolve()
     if path.is_dir():
         for candidate_name in candidates:
@@ -217,7 +215,7 @@ def _resolve_config_path(
             f"No configuration file found in directory: {path}. Candidates checked: {candidates}"
         )
     if not path.is_file():
-        for ext in (".yaml", ".yml", ".json"):
+        for ext in (".yaml", ".yml"):
             candidate = path.with_suffix(ext)
             if candidate.is_file():
                 return candidate
@@ -225,82 +223,88 @@ def _resolve_config_path(
 
 
 def _parse_config_file(path: Path) -> Any:
-    """Parse a YAML or JSON configuration file, seamlessly allowing comments."""
+    """Parse a YAML configuration file, seamlessly allowing comments."""
+    if not path.is_file():
+        raise FileNotFoundError(f"Configuration file not found: {path}")
+
     ext = path.suffix.lower()
-    if ext in (".yaml", ".yml"):
-        if not HAVE_YAML:
-            raise ImportError(
-                "PyYAML is required to parse YAML configuration files. "
-                "Please install pyyaml with `pip install pyyaml` or `conda install pyyaml`."
-            )
-        with path.open(encoding="utf-8") as f:
-            raw = yaml.safe_load(f)
-    elif ext == ".json":
-        with path.open(encoding="utf-8") as f:
-            raw = json.load(f)
-    else:
-        # Fallback: attempt YAML first (YAML accepts comments and JSON syntax), then JSON
-        try:
-            if HAVE_YAML:
-                with path.open(encoding="utf-8") as f:
-                    raw = yaml.safe_load(f)
-            else:
-                with path.open(encoding="utf-8") as f:
-                    raw = json.load(f)
-        except Exception:
-            with path.open(encoding="utf-8") as f:
-                raw = json.load(f)
+    if ext == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({path}). "
+            "Please migrate your configuration to YAML (.yaml / .yml)."
+        )
+
+    if not HAVE_YAML:
+        raise ImportError(
+            "PyYAML is required to parse YAML configuration files. "
+            "Please install pyyaml with `pip install pyyaml` or `conda install pyyaml`."
+        )
+
+    with path.open(encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
 
     if raw is None:
         raw = {}
     return raw
 
 
-def _dump_config_file(data: Any, path: Path, fmt: str | None = None) -> None:
-    """Dump data to a YAML or JSON file."""
+def _clean_for_export(obj: Any) -> Any:
+    """Recursively convert Path/numpy objects to strings/scalars and exclude internal objects."""
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+
+    if isinstance(obj, Path):
+        return str(obj)
+    if np is not None:
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        if isinstance(obj, (np.floating,)):
+            return float(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+    if isinstance(obj, dict):
+        return {
+            k: _clean_for_export(v)
+            for k, v in obj.items()
+            if k
+            not in (
+                "config_file",
+                "aBasin",
+                "aFlowline_simplified",
+                "aFlowline_conceptual",
+                "aCellID_outlet",
+                "aCell",
+                "pRTree_mesh",
+                "pRTree_flowline",
+                "pRTree_edge",
+            )
+        }
+    if isinstance(obj, list):
+        return [_clean_for_export(v) for v in obj]
+    return obj
+
+
+def _dump_config_file(data: Any, path: Path) -> None:
+    """Dump user-facing configuration data to a YAML file."""
     path = Path(path).expanduser().resolve()
+    if path.suffix.lower() == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({path}). "
+            "Use a .yaml or .yml extension instead."
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    if fmt is None:
-        ext = path.suffix.lower()
-        if ext in (".yaml", ".yml"):
-            fmt = "yaml"
-        elif ext == ".json":
-            fmt = "json"
-        else:
-            fmt = "yaml"
-    else:
-        fmt = fmt.lower()
-
-    # Recursively convert Path objects to strings and exclude non-serializable fields
-    def _clean_for_export(obj: Any) -> Any:
-        if isinstance(obj, Path):
-            return str(obj)
-        if isinstance(obj, dict):
-            return {
-                k: _clean_for_export(v)
-                for k, v in obj.items()
-                if k not in ("config_file", "pRTree_mesh", "pRTree_flowline", "pRTree_edge")
-            }
-        if isinstance(obj, list):
-            return [_clean_for_export(v) for v in obj]
-        return obj
+    if not HAVE_YAML:
+        raise ImportError(
+            "PyYAML is required to write YAML configuration files. "
+            "Please install pyyaml with `pip install pyyaml`."
+        )
 
     cleaned = _clean_for_export(data)
-
-    if fmt in ("yaml", "yml"):
-        if not HAVE_YAML:
-            raise ImportError(
-                "PyYAML is required to write YAML configuration files. "
-                "Please install pyyaml with `pip install pyyaml`."
-            )
-        with path.open("w", encoding="utf-8") as f:
-            yaml.safe_dump(cleaned, f, sort_keys=False, default_flow_style=False)
-    elif fmt == "json":
-        with path.open("w", encoding="utf-8") as f:
-            json.dump(cleaned, f, indent=4)
-    else:
-        raise ValueError(f"Unsupported configuration format {fmt!r}. Expected 'yaml' or 'json'.")
+    with path.open("w", encoding="utf-8") as f:
+        yaml.safe_dump(cleaned, f, sort_keys=False, default_flow_style=False)
 
 
 def _normalize_basin_dict(basin: dict[str, Any]) -> dict[str, Any]:
@@ -634,13 +638,12 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
 
 
 def load_pyflowline_config(filename: str | Path) -> dict[str, Any]:
-    """Load a workflow YAML or JSON file, apply defaults, and resolve paths.
+    """Load a workflow YAML file, apply defaults, and resolve paths.
 
     Features:
-        - Primary format: YAML (.yaml, .yml) with inline/block comments (#)
-        - Full backward compatibility with JSON (.json)
-        - Directory discovery (checks for default configuration names)
-        - Extensionless stem resolution (.yaml -> .yml -> .json)
+        - Format: YAML (.yaml, .yml) with inline/block comments (#)
+        - Directory discovery (checks for default YAML configuration names)
+        - Extensionless stem resolution (.yaml -> .yml)
         - Relative path resolution against config file location
         - Platform-specific path mapping resolution (Linux, Darwin, Windows, default)
     """
@@ -728,10 +731,9 @@ load_workflow_config = load_pyflowline_config
 def dump_pyflowline_config(
     config: dict[str, Any],
     filename: str | Path,
-    fmt: str | None = None,
 ) -> None:
-    """Dump a configuration dictionary to a YAML or JSON file."""
-    _dump_config_file(config, Path(filename), fmt=fmt)
+    """Dump a configuration dictionary to a YAML file."""
+    _dump_config_file(config, Path(filename))
 
 
 # Alias for cross-project naming consistency with pyearthmesh
@@ -758,11 +760,10 @@ def pyflowline_read_configuration_file(
     sDggrid_type_in: str | None = None,
     sWorkspace_output_in: str | Path | None = None,
 ):
-    """Read a PyFlowline model configuration from YAML or JSON.
+    """Read a PyFlowline model configuration from YAML.
 
     Supports:
         - YAML (.yaml / .yml) with comments (#)
-        - JSON (.json) for backward compatibility
         - Extensionless file paths and directory paths
         - Two-tier sectioned specification or legacy flat dictionary
         - Runtime parameter overrides
@@ -785,8 +786,6 @@ def pyflowline_read_configuration_file(
     Returns:
         flowlinecase | None: Configured flowlinecase object ready for simulation.
     """
-    from pyflowline.classes.pycase import flowlinecase
-
     resolved_path = _resolve_config_path(sFilename_configuration_in)
 
     if not resolved_path.is_file():
@@ -795,6 +794,8 @@ def pyflowline_read_configuration_file(
 
     # Load configuration (handles YAML comments, relative paths, platform paths)
     aConfig: dict[str, Any] = load_pyflowline_config(resolved_path)
+
+    from pyflowline.classes.pycase import flowlinecase
 
     # Apply runtime argument overrides
     if iCase_index_in is not None:
@@ -871,7 +872,7 @@ def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs):
 
 
 class BasinConfigManager:
-    """Configuration manager for basin objects supporting YAML and JSON."""
+    """Configuration manager for basin objects using YAML."""
 
     @staticmethod
     def get_default_config():
@@ -908,7 +909,7 @@ class BasinConfigManager:
 
     @staticmethod
     def create_multiple_basins(sFilename_basins, nBasin, custom_values=None):
-        """Generate configuration for multiple basins and save to YAML or JSON file."""
+        """Generate configuration for multiple basins and save to a YAML file."""
         from pyflowline.classes.basin import pybasin
 
         sFilename_basins_path = Path(sFilename_basins).expanduser().resolve()
@@ -924,19 +925,16 @@ class BasinConfigManager:
             aBasin_out.append(pBasin)
             basin_dicts.append(json.loads(pBasin.tojson()))
 
-        # Determine format from extension
-        ext = sFilename_basins_path.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-        _dump_config_file(basin_dicts, sFilename_basins_path, fmt=fmt)
+        _dump_config_file(basin_dicts, sFilename_basins_path)
 
         return aBasin_out
 
     @staticmethod
     def load_config(filename: str | Path) -> list[dict[str, Any]] | dict[str, Any]:
-        """Load basin configuration from YAML or JSON file."""
+        """Load basin configuration from a YAML file."""
         resolved = _resolve_config_path(
             filename,
-            candidates=("basins.yaml", "basins.yml", "basins.json"),
+            candidates=("basins.yaml", "basins.yml"),
         )
         data = _parse_config_file(resolved)
         if isinstance(data, list):
@@ -946,13 +944,13 @@ class BasinConfigManager:
         return data
 
     @staticmethod
-    def dump_config(config: Any, filename: str | Path, fmt: str | None = None) -> None:
-        """Dump basin configuration to YAML or JSON file."""
-        _dump_config_file(config, Path(filename), fmt=fmt)
+    def dump_config(config: Any, filename: str | Path) -> None:
+        """Dump basin configuration to a YAML file."""
+        _dump_config_file(config, Path(filename))
 
 
 class FlowlineConfigManager:
-    """Configuration manager for pyflowline supporting YAML and JSON."""
+    """Configuration manager for PyFlowline using YAML."""
 
     @staticmethod
     def get_default_config():
@@ -961,7 +959,7 @@ class FlowlineConfigManager:
 
     @staticmethod
     def create_template_config(output_filename, custom_values=None):
-        """Create a configuration file with default values, optionally customized."""
+        """Create a YAML configuration file with default values, optionally customized."""
         config = FlowlineConfigManager.get_default_config()
         config["sWorkspace_input"] = str(Path.cwd())
         config["sWorkspace_output"] = str(Path.cwd())
@@ -976,25 +974,23 @@ class FlowlineConfigManager:
         dest = Path(output_filename).expanduser().resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
 
-        ext = dest.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-        _dump_config_file(config, dest, fmt=fmt)
+        _dump_config_file(config, dest)
 
         return config
 
     @staticmethod
     def load_config(filename: str | Path) -> dict[str, Any]:
-        """Load pyflowline configuration from YAML or JSON file."""
+        """Load PyFlowline configuration from a YAML file."""
         return load_pyflowline_config(filename)
 
     @staticmethod
-    def dump_config(config: dict[str, Any], filename: str | Path, fmt: str | None = None) -> None:
-        """Dump pyflowline configuration to YAML or JSON file."""
-        dump_pyflowline_config(config, filename, fmt=fmt)
+    def dump_config(config: dict[str, Any], filename: str | Path) -> None:
+        """Dump PyFlowline configuration to a YAML file."""
+        dump_pyflowline_config(config, filename)
 
 
 class JigsawConfigManager:
-    """Configuration manager for JIGSAW that handles YAML and JSON serialization."""
+    """Configuration manager for JIGSAW using YAML serialization."""
 
     @staticmethod
     def get_default_config():
@@ -1071,7 +1067,7 @@ class JigsawConfigManager:
 
     @staticmethod
     def create_template_config(output_filename, custom_values=None):
-        """Create a JIGSAW configuration file in YAML or JSON."""
+        """Create a JIGSAW configuration file in YAML."""
         config = JigsawConfigManager.get_default_config()
         if custom_values:
             for key, value in custom_values.items():
@@ -1082,24 +1078,22 @@ class JigsawConfigManager:
         dest = Path(output_filename).expanduser().resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
 
-        ext = dest.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-        _dump_config_file(config, dest, fmt=fmt)
+        _dump_config_file(config, dest)
         return config
 
     @staticmethod
     def load_config(filename: str | Path) -> dict[str, Any]:
-        """Load a JIGSAW configuration from a YAML or JSON file."""
+        """Load a JIGSAW configuration from a YAML file."""
         resolved = _resolve_config_path(
             filename,
-            candidates=("jigsaw.yaml", "jigsaw.yml", "jigsaw.json"),
+            candidates=("jigsaw.yaml", "jigsaw.yml"),
         )
         return _parse_config_file(resolved)
 
     @staticmethod
-    def dump_config(config: dict[str, Any], filename: str | Path, fmt: str | None = None) -> None:
-        """Dump a JIGSAW configuration to a YAML or JSON file."""
-        _dump_config_file(config, Path(filename), fmt=fmt)
+    def dump_config(config: dict[str, Any], filename: str | Path) -> None:
+        """Dump a JIGSAW configuration to a YAML file."""
+        _dump_config_file(config, Path(filename))
 
 
 # Functions for backwards compatibility
@@ -1119,35 +1113,53 @@ def create_model_configuration(
     workspace_input: str | Path | None = None,
     workspace_output: str | Path | None = None,
     n_outlets: int = 1,
-    fmt: str | None = None,
     sectioned: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Generate a PyFlowline template configuration file in YAML or JSON.
+    """Generate a PyFlowline YAML template configuration file.
 
     Supports:
-        - YAML (.yaml / .yml): human-friendly, sectioned format with comments
-        - JSON (.json): flat or sectioned format
-        - Automatic creation of accompanying basin configuration file
+        - YAML (.yaml / .yml): human-friendly, sectioned (default) or flat format
+        - Automatic creation of accompanying basin YAML configuration file
     """
     dest_path = Path(filename).expanduser().resolve()
+    if dest_path.suffix.lower() == ".json":
+        raise ValueError(
+            f"JSON configuration files are no longer supported ({dest_path}). "
+            "Use a .yaml or .yml extension instead."
+        )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if fmt is None:
-        ext = dest_path.suffix.lower()
-        fmt = "json" if ext == ".json" else "yaml"
-    else:
-        fmt = fmt.lower()
+    # Normalize legacy keyword overrides if passed via kwargs
+    if "sMesh_type_in" in kwargs and kwargs["sMesh_type_in"] is not None:
+        mesh_type = str(kwargs.pop("sMesh_type_in"))
+    if "iCase_index_in" in kwargs and kwargs["iCase_index_in"] is not None:
+        case_index = int(kwargs.pop("iCase_index_in"))
+    if "sDate_in" in kwargs and kwargs["sDate_in"] is not None:
+        date = str(kwargs.pop("sDate_in"))
+    if "dResolution_meter_in" in kwargs and kwargs["dResolution_meter_in"] is not None:
+        resolution_meter = float(kwargs.pop("dResolution_meter_in"))
+    if "dResolution_degree_in" in kwargs and kwargs["dResolution_degree_in"] is not None:
+        resolution_degree = float(kwargs.pop("dResolution_degree_in"))
+    if "sWorkspace_input" in kwargs and workspace_input is None:
+        workspace_input = kwargs.pop("sWorkspace_input")
+    if "sWorkspace_output_in" in kwargs and kwargs["sWorkspace_output_in"] is not None:
+        workspace_output = kwargs.pop("sWorkspace_output_in")
+    elif "sWorkspace_output" in kwargs and workspace_output is None:
+        workspace_output = kwargs.pop("sWorkspace_output")
+    if "iFlag_use_mesh_dem_in" in kwargs and kwargs["iFlag_use_mesh_dem_in"] is not None:
+        kwargs["iFlag_use_mesh_dem"] = kwargs.pop("iFlag_use_mesh_dem_in")
+    if "sModel_in" in kwargs and kwargs["sModel_in"] is not None:
+        kwargs["sModel"] = kwargs.pop("sModel_in")
 
-    basin_ext = ".json" if fmt == "json" else ".yaml"
-    sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins{basin_ext}")
+    sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins.yaml")
     create_basin_template_configuration_file(sFilename_basins, n_outlets)
 
     date_str = date or datetime.datetime.today().strftime("%Y%m%d")
     ws_in = str(workspace_input) if workspace_input else str(dest_path.parent / "input")
     ws_out = str(workspace_output) if workspace_output else str(dest_path.parent / "output")
 
-    if fmt in ("yaml", "yml") and sectioned:
+    if sectioned:
         config_data: dict[str, Any] = {
             "workflow": {
                 "model": "pyflowline",
@@ -1214,27 +1226,50 @@ def create_model_configuration(
         for k, v in kwargs.items():
             config_data[k] = v
 
-    _dump_config_file(config_data, dest_path, fmt=fmt)
+    _dump_config_file(config_data, dest_path)
     return config_data
 
 
 create_pyflowline_template_configuration_file = create_model_configuration
+pyflowline_create_template_configuration_file = create_model_configuration
 
 
 def create_jigsaw_template_configuration_file(sFilename_config, **kwargs):
-    """Generate JIGSAW config template file using parameter keywords."""
+    """Generate JIGSAW YAML config template file using parameter keywords."""
     return JigsawConfigManager.create_template_config(sFilename_config, custom_values=kwargs)
 
 
-# Backwards-compatibility stubs for legacy scripts
-def change_config_key_value(*args: Any, **kwargs: Any) -> None:
-    """Deprecated legacy stub. Modify configuration in memory instead."""
-    pass
+def change_config_key_value(
+    sFilename_config_in: str | Path,
+    sKey: str,
+    new_value: Any,
+    iFlag_basin_in: Any = None,
+    iBasin_index_in: Any = None,
+) -> None:
+    """Safely update a key value in a YAML configuration file."""
+    target = Path(sFilename_config_in).expanduser().resolve()
+    data = _parse_config_file(target)
+
+    if isinstance(new_value, Path):
+        new_value = str(new_value)
+
+    idx = int(iBasin_index_in) if iBasin_index_in is not None else 0
+
+    if iFlag_basin_in is None:
+        if isinstance(data, dict):
+            data[sKey] = new_value
+        elif isinstance(data, list) and len(data) > 0:
+            data[idx][sKey] = new_value
+    else:
+        if isinstance(data, list) and len(data) > 0:
+            data[idx][sKey] = new_value
+        elif isinstance(data, dict):
+            data[sKey] = new_value
+
+    _dump_config_file(data, target)
 
 
-change_json_key_value = change_config_key_value
 change_config_keys_values = change_config_key_value
-change_json_keys_values = change_config_key_value
 
 
 __all__ = [
@@ -1244,6 +1279,8 @@ __all__ = [
     "FlowlineConfigManager",
     "JigsawConfigManager",
     "WorkflowSpec",
+    "change_config_key_value",
+    "change_config_keys_values",
     "compile_workflow",
     "create_basin_template_configuration_file",
     "create_jigsaw_template_configuration_file",
@@ -1256,7 +1293,10 @@ __all__ = [
     "load_configuration",
     "load_pyflowline_config",
     "load_workflow_config",
+    "package_root",
     "path_manager",
+    "project_root",
+    "pyflowline_create_template_configuration_file",
     "pyflowline_package_root",
     "pyflowline_project_root",
     "pyflowline_read_configuration_file",

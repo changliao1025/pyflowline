@@ -909,26 +909,22 @@ class pybasin:
         sJson = json.dumps(obj, sort_keys=True, indent=4, ensure_ascii=True, cls=BasinClassEncoder)
         return sJson
 
-    def basin_export_config(self, sFilename_output_in=None, fmt="yaml"):
-        """Export the basin configuration to a YAML or JSON file.
+    def basin_export_config(self, sFilename_output_in=None):
+        """Export the basin configuration to a YAML file.
 
         Args:
             sFilename_output_in (str or Path, optional): Output destination path.
-            fmt (str, optional): Target format ('yaml' or 'json'). Defaults to 'yaml'.
         """
         from pyflowline.configuration.config_manager import _dump_config_file
 
         if sFilename_output_in is not None:
             sFilename_output = str(sFilename_output_in)
         else:
-            ext = ".json" if fmt == "json" else ".yaml"
             sFilename_output = os.path.join(
-                self.sWorkspace_output_basin, f"configuration_basin{ext}"
+                self.sWorkspace_output_basin, "configuration_basin.yaml"
             )
 
         out_path = Path(sFilename_output)
-        if fmt is None:
-            fmt = "json" if out_path.suffix.lower() == ".json" else "yaml"
 
         aSkip = [
             "aFlowline_basin_filtered",
@@ -946,12 +942,12 @@ class pybasin:
 
         clean_json_str = json.dumps(obj, cls=BasinClassEncoder)
         clean_dict = json.loads(clean_json_str)
-        _dump_config_file(clean_dict, out_path, fmt=fmt)
+        _dump_config_file(clean_dict, out_path)
         return
 
     def basin_export_config_to_yaml(self, sFilename_output_in=None):
-        """Export the basin object to YAML (primary format)."""
-        return self.basin_export_config(sFilename_output_in=sFilename_output_in, fmt="yaml")
+        """Export the basin object to a YAML file."""
+        return self.basin_export_config(sFilename_output_in=sFilename_output_in)
 
     def basin_convert_flowline_to_vector(self):
         """

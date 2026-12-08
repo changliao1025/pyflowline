@@ -1,11 +1,11 @@
-"""Configuration management for pyflowline.
+"""Configuration management for PyFlowline.
 
-Supports YAML (primary, comment-enabled, user-friendly) and JSON (programmatic,
-backward-compatible) configuration files for case, basin, and jigsaw setups.
+Uses YAML (comment-enabled, user-friendly) configuration files for case, basin,
+and JIGSAW setups.
 
 All configuration management, path discovery, workflow compilation, and model
-loading functions are centralized in ``config_manager.py`` (matching the pyearthmesh
-architecture).
+loading functions are centralized in ``config_manager.py`` (matching the
+pyhexwatershed and pyearthmesh architecture).
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from pyflowline.configuration.config_manager import (
     FlowlineConfigManager,
     JigsawConfigManager,
     WorkflowSpec,
+    change_config_key_value,
+    change_config_keys_values,
     compile_workflow,
     create_basin_template_configuration_file,
     create_jigsaw_template_configuration_file,
@@ -32,7 +34,10 @@ from pyflowline.configuration.config_manager import (
     load_configuration,
     load_pyflowline_config,
     load_workflow_config,
+    package_root,
     path_manager,
+    project_root,
+    pyflowline_create_template_configuration_file,
     pyflowline_package_root,
     pyflowline_project_root,
     pyflowline_read_configuration_file,
@@ -46,7 +51,9 @@ sys.modules.setdefault("pyflowline.configuration.config_manager", config_manager
 sys.modules.setdefault("pyflowline.configuration.path_manager", config_manager)
 sys.modules.setdefault("pyflowline.configuration.read_configuration_file", config_manager)
 sys.modules.setdefault("pyflowline.configuration.change_config_key_value", config_manager)
-sys.modules.setdefault("pyflowline.configuration.change_json_key_value", config_manager)
+sys.modules.setdefault(
+    "pyflowline.configuration.create_template_configuration_file", config_manager
+)
 
 __all__ = [
     "BasinConfigManager",
@@ -64,12 +71,17 @@ __all__ = [
     "create_basin_template_configuration_file",
     "create_model_configuration",
     "create_pyflowline_template_configuration_file",
+    "pyflowline_create_template_configuration_file",
     "create_jigsaw_template_configuration_file",
+    "change_config_key_value",
+    "change_config_keys_values",
     "DEFAULT_BASIN_CONFIG",
     "DEFAULT_FLOWLINE_CONFIG",
     "config_manager",
     "path_manager",
     "join_project_path",
+    "package_root",
+    "project_root",
     "pyflowline_project_root",
     "pyflowline_package_root",
     "root_path_from_setup_file",

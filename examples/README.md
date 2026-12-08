@@ -4,7 +4,7 @@ This directory contains examples demonstrating how to configure and execute PyFl
 
 ## Overview
 
-YAML is the primary configuration format for PyFlowline, offering human-friendly syntax, comment support, and structured sections (`workflow`, `resolutions`, `region`, `flags`, `paths`, and `basins`).
+YAML is the configuration format for PyFlowline, offering human-friendly syntax, comment support, and structured sections (`workflow`, `resolutions`, `region`, `flags`, `paths`, and `basins`).
 
 - **`create_model_configuration.py`**: Generates a template YAML configuration file for a given mesh type and resolution. You can edit this file and then use it for actual simulations.
   ```bash

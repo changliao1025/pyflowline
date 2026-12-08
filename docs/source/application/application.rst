@@ -51,7 +51,7 @@ Check the configuration file:
 
 ::
 
-    sFilename_configuration_in = realpath( sPath_parent +  '/examples/susquehanna/pyflowline_susquehanna_mpas.json' )
+    sFilename_configuration_in = realpath( sPath_parent +  '/data/susquehanna/input/pyflowline_susquehanna_mpas.yaml' )
     if os.path.isfile(sFilename_configuration_in):
         pass
     else:

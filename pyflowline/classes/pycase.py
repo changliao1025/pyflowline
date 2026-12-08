@@ -87,7 +87,7 @@ class CaseClassEncoder(JSONEncoder):
 
 iFlag_visual = importlib.util.find_spec("cartopy")
 if iFlag_visual is not None:
-    from ._visual import (
+    from pyflowline.classes._visual import (
         _compare_with_raster_dem_method,
         _plot_mesh,
         _plot_mesh_with_flowline,

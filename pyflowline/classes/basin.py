@@ -75,7 +75,11 @@ class BasinClassEncoder(JSONEncoder):
 
 iFlag_visual = importlib.util.find_spec("cartopy")
 if iFlag_visual is not None:
-    from ._visual_basin import _plot_polygon_variable, _plot_polyline_variable, basin_plot
+    from pyflowline.classes._visual_basin import (
+        _plot_polygon_variable,
+        _plot_polyline_variable,
+        basin_plot,
+    )
 
 
 class pybasin:

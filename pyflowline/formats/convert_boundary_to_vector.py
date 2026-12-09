@@ -18,7 +18,7 @@ from pyearth.toolbox.conversion.convert_vector_format import convert_vector_form
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["convert_boundary_to_vector", "convert_boundary_to_geojson"]
+__all__ = ["convert_boundary_to_vector"]
 
 
 def convert_boundary_to_vector(
@@ -145,21 +145,4 @@ def convert_boundary_to_vector(
         sFilename_in,
         sFilename_vector_out,
         target_epsg=target_epsg,
-    )
-
-
-def convert_boundary_to_geojson(
-    sFilename_in: str,
-    sFilename_geojson_out: str,
-    iFlag_largest_polygon_in: int = 0,
-) -> bool:
-    """Convert any vector boundary dataset to GeoJSON (EPSG:4326).
-
-    Backward-compatible convenience wrapper for convert_boundary_to_vector.
-    """
-    return convert_boundary_to_vector(
-        sFilename_in,
-        sFilename_geojson_out,
-        iFlag_largest_polygon_in=iFlag_largest_polygon_in,
-        target_epsg=4326,
     )

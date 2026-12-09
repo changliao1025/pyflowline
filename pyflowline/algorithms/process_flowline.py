@@ -6,8 +6,8 @@ from pyearthriver.classes.rivergraph import pyrivergraph
 from pyflowline.classes.timer import pytimer
 
 # will use logger for better logging in the future
-from pyflowline.formats.export_flowline import export_flowline_to_geojson
-from pyflowline.formats.export_vertex import export_vertex_to_geojson
+from pyflowline.formats.export_flowline import export_flowline_to_vector
+from pyflowline.formats.export_vertex import export_vertex_to_vector
 
 
 def process_flowline(
@@ -38,7 +38,7 @@ def process_flowline(
         if iFlag_debug == 1:
             sFilename_out = "flowline_vertex_without_confluence_before_intersect.geojson"
             sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-            export_vertex_to_geojson(aVertex, sFilename_out)
+            export_vertex_to_vector(aVertex, sFilename_out)
     except:
         print("Error in find flowline vertex")
 
@@ -53,7 +53,7 @@ def process_flowline(
             sTime = ptimer.now()
             sFilename_out = "flowline_split_by_point_" + sTime + ".geojson"
             sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-            export_flowline_to_geojson(aFlowline_basin_simplified, sFilename_out)
+            export_flowline_to_vector(aFlowline_basin_simplified, sFilename_out)
     except:
         print("Error in split flowline")
 
@@ -71,7 +71,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_remove_duplicate_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_conceptual, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_conceptual, sFilename_out)
         except:
             print("Error in remove_duplicate_flowline.")
 
@@ -87,7 +87,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_remove_disconnected_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_conceptual, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_conceptual, sFilename_out)
         except:
             print("Error in remove disconnected flowlines.")
 
@@ -103,7 +103,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_merge_flowline_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_conceptual, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_conceptual, sFilename_out)
         except:
             print("Error in merge_flowline.")
 
@@ -117,7 +117,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_remove_braided_river_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_simplified, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_simplified, sFilename_out)
         except:
             print("Error in brainded river removal")
 
@@ -133,7 +133,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_remove_parallel_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_simplified, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_simplified, sFilename_out)
         except:
             print("Error in parallel river removal")
         sys.stdout.flush()
@@ -148,7 +148,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_remove_loop_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_conceptual, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_conceptual, sFilename_out)
         except:
             print("Error in cycle removal.")
 
@@ -187,7 +187,7 @@ def process_flowline(
             if iFlag_debug == 1:
                 sFilename_out = "flowline_merge_before_intersect.geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_simplified, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_simplified, sFilename_out)
         except:
             print("Error in flowline merging (no small river removal)")
 
@@ -203,7 +203,7 @@ def process_flowline(
             sFilename_out = os.path.join(
                 sWorkspace_output_basin, "flowline_segment_index_" + sTime + ".geojson"
             )
-            export_flowline_to_geojson(
+            export_flowline_to_vector(
                 aFlowline_basin_simplified,
                 sFilename_out,
                 aAttribute_data=[aStream_segment],
@@ -254,7 +254,7 @@ def process_flowline(
                 sTime = ptimer.now()
                 sFilename_out = "flowline_split_by_length_" + sTime + ".geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_simplified, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_simplified, sFilename_out)
         except:
             print("Error in flowline split by length")
 

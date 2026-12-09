@@ -495,7 +495,7 @@ class flowlinecase:
                 and isinstance(aConfig_in["aBasin"], list)
                 and len(aConfig_in["aBasin"]) > 0
             ):
-                from pyflowline.configuration.config_manager import _normalize_basin_dict
+                from pyflowline.config.config_manager import _normalize_basin_dict
 
                 for i, item in enumerate(aConfig_in["aBasin"]):
                     if isinstance(item, pybasin):
@@ -511,7 +511,7 @@ class flowlinecase:
                         self.aBasin.append(pBasin)
             elif "sFilename_basins" in aConfig_in:
                 self.sFilename_basins = aConfig_in["sFilename_basins"]
-                from pyflowline.configuration.config_manager import (
+                from pyflowline.config.config_manager import (
                     BasinConfigManager,
                     _resolve_config_path,
                 )
@@ -586,7 +586,7 @@ class flowlinecase:
         if self.iFlag_run_jigsaw == 1:
             if aConfig_in.get("sFilename_jigsaw_configuration"):
                 self.sFilename_jigsaw_configuration = aConfig_in["sFilename_jigsaw_configuration"]
-                from pyflowline.configuration.config_manager import (
+                from pyflowline.config.config_manager import (
                     JigsawConfigManager,
                     _resolve_config_path,
                 )
@@ -627,7 +627,7 @@ class flowlinecase:
                     self.aConfig_jigsaw = aConfig_in["jigsaw"]
                 else:
                     try:
-                        from pyflowline.configuration.config_manager import JigsawConfigManager
+                        from pyflowline.config.config_manager import JigsawConfigManager
 
                         self.aConfig_jigsaw = JigsawConfigManager.get_default_config()
                     except Exception:
@@ -719,18 +719,18 @@ class flowlinecase:
         system = platform.system()
 
         if self.iFlag_flowline == 1:
-            self.pyflowline_convert_flowline_to_geojson()
+            self.pyflowline_convert_flowline_to_vector()
             pass
         else:
             # at least we will creat a folder
             pass
 
         if self.iFlag_force_watershed_boundary == 1:
-            self.pyflowline_convert_watershed_boundary_to_geojson()
+            self.pyflowline_convert_watershed_boundary_to_vector()
             pass
 
         if self.iFlag_mesh_boundary == 1:
-            self.pyflowline_convert_mesh_boundary_to_geojson()
+            self.pyflowline_convert_mesh_boundary_to_vector()
             pass
         else:
             if self.iFlag_land_ocean_mask == 1:
@@ -1085,15 +1085,15 @@ class flowlinecase:
                     )
                     return False
 
-    def pyflowline_convert_flowline_to_geojson(self):
+    def pyflowline_convert_flowline_to_vector(self):
         if self.iFlag_flowline == 1:
             for pBasin in self.aBasin:
-                pBasin.basin_convert_flowline_to_geojson()
+                pBasin.basin_convert_flowline_to_vector()
                 pass
         return
 
-    def pyflowline_convert_watershed_boundary_to_geojson(self):
-        # convert watershed boundary to geojson
+    def pyflowline_convert_watershed_boundary_to_vector(self):
+        # convert watershed boundary to vector
         # this boundary is currently only used for mesh generation purpose
         # in the future, there may be a list of boundary file for mesh generation
         # we can either provide a merged boundary file or a list of boundary files
@@ -1102,7 +1102,7 @@ class flowlinecase:
         if iFlag_future == 1:
             if self.iFlag_force_watershed_boundary == 1:
                 for pBasin in self.aBasin:
-                    pBasin.basin_convert_watershed_boundary_to_geojson()
+                    pBasin.basin_convert_watershed_boundary_to_vector()
                     pass
             pass
         else:
@@ -1114,7 +1114,7 @@ class flowlinecase:
 
         return
 
-    def pyflowline_convert_mesh_boundary_to_geojson(self):
+    def pyflowline_convert_mesh_boundary_to_vector(self):
         sFilename_raw = self.sFilename_mesh_boundary
         sFilename_out = self.sFilename_mesh_boundary_geojson
         # check whether the file exists
@@ -1497,7 +1497,7 @@ class flowlinecase:
             sFilename_output_in (str or Path, optional): Output destination.
             iFlag_export_basin_in (int, optional): Whether to also export member basins.
         """
-        from pyflowline.configuration.config_manager import _dump_config_file
+        from pyflowline.config.config_manager import _dump_config_file
 
         if sFilename_output_in is not None:
             sFilename_output = str(sFilename_output_in)
@@ -1535,20 +1535,13 @@ class flowlinecase:
         _dump_config_file(clean_dict, out_path)
         return
 
-    def pyflowline_export_config_to_yaml(self, sFilename_output_in=None, iFlag_export_basin_in=1):
-        """Export the configuration to a YAML file."""
-        return self.pyflowline_export_config(
-            sFilename_output_in=sFilename_output_in,
-            iFlag_export_basin_in=iFlag_export_basin_in,
-        )
-
     def pyflowline_export_basin_config(self, sFilename_output_in=None):
         """Export the member basin configurations to a YAML file.
 
         Args:
             sFilename_output_in (str or Path, optional): Output destination path.
         """
-        from pyflowline.configuration.config_manager import _dump_config_file
+        from pyflowline.config.config_manager import _dump_config_file
 
         if sFilename_output_in is not None:
             sFilename_output = str(sFilename_output_in)
@@ -1567,10 +1560,6 @@ class flowlinecase:
         _dump_config_file(basin_dicts, out_path)
         self.sFilename_basins = str(out_path)
         return
-
-    def pyflowline_export_basin_config_to_yaml(self, sFilename_output_in=None):
-        """Export the member basin configuration to a YAML file."""
-        return self.pyflowline_export_basin_config(sFilename_output_in=sFilename_output_in)
 
     def pyflowline_clear_mesh_cache(self):
         """
@@ -1592,11 +1581,9 @@ class flowlinecase:
     reconstruct_topological_relationship = pyflowline_reconstruct_topological_relationship
     export = pyflowline_export
     export_config = pyflowline_export_config
-    export_config_to_yaml = pyflowline_export_config_to_yaml
     export_basin_config = pyflowline_export_basin_config
-    export_basin_config_to_yaml = pyflowline_export_basin_config_to_yaml
     run = pyflowline_run
     change_model_parameter = pyflowline_change_model_parameter
-    convert_flowline_to_vector = pyflowline_convert_flowline_to_geojson
-    convert_watershed_boundary_to_vector = pyflowline_convert_watershed_boundary_to_geojson
-    convert_mesh_boundary_to_vector = pyflowline_convert_mesh_boundary_to_geojson
+    convert_flowline_to_vector = pyflowline_convert_flowline_to_vector
+    convert_watershed_boundary_to_vector = pyflowline_convert_watershed_boundary_to_vector
+    convert_mesh_boundary_to_vector = pyflowline_convert_mesh_boundary_to_vector

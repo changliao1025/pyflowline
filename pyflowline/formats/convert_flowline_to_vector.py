@@ -16,7 +16,7 @@ from pyearthriver.formats.load_flowline import read_flowlines_from_vector
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["convert_flowline_to_vector", "convert_flowline_to_geojson"]
+__all__ = ["convert_flowline_to_vector"]
 
 
 def convert_flowline_to_vector(
@@ -120,15 +120,3 @@ def convert_flowline_to_vector(
         sFilename_vector_out,
     )
     return aFlowline_basin
-
-
-def convert_flowline_to_geojson(
-    sFilename_in: str,
-    sFilename_geojson_out: str,
-    id_field: str | None = None,
-) -> list[pyflowline]:
-    """Convert any vector flowline file to a standardized GeoJSON file with line IDs.
-
-    Backward-compatible convenience wrapper for convert_flowline_to_vector.
-    """
-    return convert_flowline_to_vector(sFilename_in, sFilename_geojson_out, id_field=id_field)

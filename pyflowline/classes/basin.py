@@ -31,8 +31,8 @@ from pyflowline.algorithms.simplification.remove_returning_flowline import remov
 from pyflowline.classes.timer import pytimer
 from pyflowline.formats.convert_boundary_to_vector import convert_boundary_to_vector
 from pyflowline.formats.convert_flowline_to_vector import convert_flowline_to_vector
-from pyflowline.formats.export_flowline import export_flowline_to_geojson
-from pyflowline.formats.export_vertex import export_vertex_to_geojson
+from pyflowline.formats.export_flowline import export_flowline_to_vector
+from pyflowline.formats.export_vertex import export_vertex_to_vector
 from pyflowline.formats.read_flowline import read_flowline_vector
 
 # kml support for google earth visualization
@@ -491,7 +491,7 @@ class pybasin:
         )
 
         sFilename_out = self.sFilename_flowline_simplified
-        export_flowline_to_geojson(
+        export_flowline_to_vector(
             aFlowline_basin_simplified,
             sFilename_out,
             aAttribute_data=[aStream_segment, aStream_order],
@@ -544,7 +544,7 @@ class pybasin:
             if self.iFlag_debug == 1:
                 sFilename_out = "flowline_intersect_flowline_with_mesh.geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_intersect_all, sFilename_out)
+                export_flowline_to_vector(aFlowline_intersect_all, sFilename_out)
         except:
             print("Error in flowline and mesh intersection.")
 
@@ -582,7 +582,7 @@ class pybasin:
             if self.iFlag_debug == 1:
                 sFilename_out = "flowline_simplified_after_intersect.geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_conceptual, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_conceptual, sFilename_out)
         except:
             print("Error in remove_returning_flowline.")
 
@@ -597,7 +597,7 @@ class pybasin:
             if self.iFlag_debug == 1:
                 sFilename_out = "flowline_edge_split_flowline_to_edge.geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
-                export_flowline_to_geojson(aFlowline_basin_conceptual, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_conceptual, sFilename_out)
         except:
             print("Error in split_flowline_to_edge.")
 
@@ -622,9 +622,9 @@ class pybasin:
             pRivergraph = pyrivergraph(aFlowline_basin_conceptual, pVertex_outlet)
             aFlowline_basin_edge, aEdge = pRivergraph.split_flowline_to_edge()
             sFilename_out = self.sFilename_flowline_edge
-            export_flowline_to_geojson(aFlowline_basin_edge, sFilename_out)
+            export_flowline_to_vector(aFlowline_basin_edge, sFilename_out)
             sFilename_out = self.sFilename_flowline_conceptual
-            export_flowline_to_geojson(
+            export_flowline_to_vector(
                 aFlowline_basin_conceptual,
                 sFilename_out,
                 aAttribute_data=[aStream_segment, aStream_order],
@@ -786,7 +786,7 @@ class pybasin:
             iFlag_projected_in (int, optional): Flag if re-projection is needed. Defaults to None.
             pSpatial_reference_in (object, optional): The spatial reference if re-projection is needed. Defaults to None.
         """
-        export_flowline_to_geojson(
+        export_flowline_to_vector(
             aFlowline_in,
             sFilename_json_in,
             iFlag_projected_in=iFlag_projected_in,
@@ -915,7 +915,7 @@ class pybasin:
         Args:
             sFilename_output_in (str or Path, optional): Output destination path.
         """
-        from pyflowline.configuration.config_manager import _dump_config_file
+        from pyflowline.config.config_manager import _dump_config_file
 
         if sFilename_output_in is not None:
             sFilename_output = str(sFilename_output_in)
@@ -945,10 +945,6 @@ class pybasin:
         _dump_config_file(clean_dict, out_path)
         return
 
-    def basin_export_config_to_yaml(self, sFilename_output_in=None):
-        """Export the basin object to a YAML file."""
-        return self.basin_export_config(sFilename_output_in=sFilename_output_in)
-
     def basin_convert_flowline_to_vector(self):
         """
         Convert the flowline to vector
@@ -959,8 +955,6 @@ class pybasin:
         convert_flowline_to_vector(sFilename_raw, sFilename_out)
         return
 
-    basin_convert_flowline_to_geojson = basin_convert_flowline_to_vector
-
     def basin_convert_watershed_boundary_to_vector(self):
         """
         Convert the boundary to vector
@@ -970,8 +964,6 @@ class pybasin:
         print("Basin " + self.sBasinID + ": initial watershed boundary:", sFilename_raw)
         convert_boundary_to_vector(sFilename_raw, sFilename_out, iFlag_largest_polygon_in=1)
         return
-
-    basin_convert_watershed_boundary_to_geojson = basin_convert_watershed_boundary_to_vector
 
     def basin_calculate_flowline_length(self, aFlowline_in):
         """
@@ -1119,15 +1111,15 @@ class pybasin:
             sFilename_output = os.path.join(
                 self.sWorkspace_output_basin, "vertex_split_all.geojson"
             )
-            export_vertex_to_geojson(aVertex_all, sFilename_output)
+            export_vertex_to_vector(aVertex_all, sFilename_output)
             sFilename_output = os.path.join(
                 self.sWorkspace_output_basin, "vertex_split_simpified.geojson"
             )
-            export_vertex_to_geojson(aVertex_all_simplified, sFilename_output)
+            export_vertex_to_vector(aVertex_all_simplified, sFilename_output)
             sFilename_output = os.path.join(
                 self.sWorkspace_output_basin, "vertex_split_conceptual.geojson"
             )
-            export_vertex_to_geojson(aVertex_all_conceptual, sFilename_output)
+            export_vertex_to_vector(aVertex_all_conceptual, sFilename_output)
 
         # split
         pRivergraph = pyrivergraph(aFlowline_simplified)
@@ -1138,7 +1130,7 @@ class pybasin:
         if self.iFlag_debug == 1:
             sFilename_out = "flowline_split_simplified.json"
             sFilename_out = os.path.join(self.sWorkspace_output_basin, sFilename_out)
-            export_flowline_to_geojson(aFlowline_simplified_split, sFilename_out)
+            export_flowline_to_vector(aFlowline_simplified_split, sFilename_out)
 
         pRivergraph = pyrivergraph(aFlowline_conceptual)
         aFlowline_conceptual_split = pRivergraph.split_flowline(
@@ -1148,7 +1140,7 @@ class pybasin:
         if self.iFlag_debug == 1:
             sFilename_out = "flowline_split_conceptual.json"
             sFilename_out = os.path.join(self.sWorkspace_output_basin, sFilename_out)
-            export_flowline_to_geojson(aFlowline_conceptual_split, sFilename_out)
+            export_flowline_to_vector(aFlowline_conceptual_split, sFilename_out)
 
         aFlowline_all = aFlowline_simplified_split + aFlowline_conceptual_split
 

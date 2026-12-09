@@ -2,7 +2,7 @@
 
 > **A reusable architectural blueprint for scientific modeling, geospatial, and computational Python packages.**
 >
-> *Standardized across `pyflowline`, `pyearthmesh`, and `mpas_land_mesh`.*
+> *Standardized across `pyearthmesh`, `pyflowline`, `pyhexwatershed`, and `mpas_land_mesh`.*
 
 ---
 
@@ -57,10 +57,10 @@ A fundamental distinction in this architecture is the clean separation between *
 | **Pipeline Stage** | **Data Layer** (Parses, validates, resolves paths, compiles) | **Execution Layer** (Wraps compiled config into simulation object) |
 | **Model State** | Passive data structure (no simulation state) | Active OOP object with simulation state, arrays, and caches |
 | **Callable Methods** | None (read/write dictionary keys: `config["sCase"]`) | Executable methods: `.setup()`, `.run()`, `.export()`, `.plot()` |
-| **Runtime Overrides** | Returns compiled dictionary from file | Accepts in-memory `**kwargs` overrides (`dResolution_meter_in=...`) |
+| **Runtime Overrides** | Returns compiled dictionary from file | Accepts in-memory `**kwargs` overrides (`resolution_meter=...`) |
 | **Directory I/O** | Does not create workspace directories | Automatically prepares/creates workspace directories |
 | **Primary Use Cases** | Test suites, HPC batch job generators, inspecting metadata | Workflow runner scripts (`run_simulation_*.py`), interactive notebooks |
-| **Common Aliases** | `load_pyflowline_config` | `create_workflow` |
+| **Factory Counterpart** | `dump_workflow_config` | `create_workflow` |
 
 ### Side-by-Side Usage Comparison
 
@@ -68,7 +68,7 @@ A fundamental distinction in this architecture is the clean separation between *
 # ==============================================================================
 # 1. load_workflow_config: Pure Data Pipeline (Dictionary)
 # ==============================================================================
-from pyflowline.configuration import load_workflow_config
+from pyflowline.config import load_workflow_config
 
 # Loads YAML, resolves OS/relative paths, compiles into backend dictionary
 config = load_workflow_config("pyflowline_susquehanna_mpas.yaml")
@@ -82,12 +82,12 @@ print(config["dResolution_meter"]) # 5000.0
 # ==============================================================================
 # 2. load_configuration: Active Simulation Pipeline (Object)
 # ==============================================================================
-from pyflowline.configuration import load_configuration
+from pyflowline.config import load_configuration
 
 # Loads config AND instantiates the flowlinecase engine with optional overrides
 case = load_configuration(
     "pyflowline_susquehanna_mpas.yaml",
-    dResolution_meter_in=2500.0, # Runtime in-memory override
+    resolution_meter=2500.0, # Runtime in-memory override
 )
 
 print(type(case))               # <class 'pyflowline.classes.pycase.flowlinecase'>
@@ -100,30 +100,57 @@ case.export()                   # Writes final GeoJSON, CSV, topology files
 
 ---
 
-## 3. Standard Directory Layout
+## 3. Standard Directory Layout & Canonical API
 
-Instead of scattering multiple helper modules, each project adopts a minimal, identical layout:
+Instead of scattering multiple helper modules or maintaining `sys.modules` compatibility shims, every package adopts an identical `config/` subpackage and exports **one canonical name per operation**:
 
 ```text
 my_package/
-├── __init__.py                 # Exposes: import my_package.config as config
-└── config/                     # (or configuration/)
-    ├── __init__.py             # Public API re-exports + legacy shims
+├── __init__.py                 # Re-exports config and the 9 canonical functions
+└── config/
+    ├── __init__.py             # Public API re-exports (zero sys.modules shims)
     └── config_manager.py       # The SINGLE source of truth
 ```
 
-### Module Alias in `my_package/__init__.py`
-Enable cross-project import parity (`import my_package.config` or `from my_package.config import ...`):
+### Canonical `<pkg>` & `<pkg>.config` Surface
+
+| Category | Canonical Function | Purpose |
+| :--- | :--- | :--- |
+| **Template Creation** | `create_configuration(filename, ...)` | Generate a sectioned (or flat) YAML configuration file (plus child helpers like `create_basin_configuration` / `create_jigsaw_configuration` where needed) |
+| **Execution Loader** | `load_configuration(filename, **kwargs)` | Load a YAML configuration file, apply in-memory overrides, and return an instantiated case/workflow object |
+| **Workflow Factory** | `create_workflow(config_or_path, **kwargs)` | Build an instantiated case/workflow object from a YAML path, `WorkflowSpec`, or dictionary |
+| **Data Loader** | `load_workflow_config(filename)` | Load a YAML configuration file, resolve paths, and return a compiled `dict` |
+| **Data Dumper** | `dump_workflow_config(config, filename)` | Write a configuration `dict` to a `.yaml` / `.yml` file |
+| **Compiler** | `compile_workflow(spec_or_config)` | Compile a Tier 1 `WorkflowSpec` or sectioned dictionary into backend-native keys |
+| **Path Discovery** | `package_root()`, `project_root()`, `join_project_path(*args)` | Locate the installed package root and repository root without hardcoding relative `..` chains |
+
+### Strict Architectural Policies
+
+1. **YAML-Only User Configuration & Backend JSON Boundary:**
+   - All user-facing configurations (case, basin, JIGSAW, mesh) use YAML (`.yaml` / `.yml`). Passing a `.json` file path to any loader, dumper, or `create_configuration` raises a `ValueError`.
+   - JSON serialization is restricted strictly to internal C++/binary boundaries (e.g., `_dump_backend_json` / `_export_backend_json` for the `hexwatershed` C++ executable) and runtime data outputs (`mesh_info.json`, `watershed.json`, `tojson()`, etc.).
+2. **Zero Backward-Compatibility Aliases or Shims:**
+   - Do not add `sys.modules` shims (`configuration`, `path_manager`, `read_configuration_file`, `change_config_key_value`).
+   - Do not add package-prefixed duplicate names (`load_<pkg>_config`, `dump_<pkg>_config`, `<pkg>_read_configuration_file`, `<pkg>_project_root`, `path_manager` namespace) or wordy `*_template_configuration_file` aliases.
+   - Do not add disk-mutating helpers (`change_config_key_value`) or format-specific wrappers (`*_to_geojson`, `*_to_shapefile`, `*_export_config_to_yaml`, `*_export_config_to_json`) when general `*_to_vector` and `export_config` methods exist.
+
+### Top-Level Re-Exports in `my_package/__init__.py`
 
 ```python
 from __future__ import annotations
-import sys
-from my_package import config
-from my_package.config import load_configuration, create_workflow
 
-# Cross-project alias
-sys.modules.setdefault("my_package.config", config)
-sys.modules.setdefault("my_package.config.config_manager", config.config_manager)
+from my_package import config
+from my_package.config import (
+    compile_workflow,
+    create_configuration,
+    create_workflow,
+    dump_workflow_config,
+    join_project_path,
+    load_configuration,
+    load_workflow_config,
+    package_root,
+    project_root,
+)
 ```
 
 ---
@@ -229,8 +256,8 @@ Never mutate YAML or JSON files on disk before running a case (which strips user
 # Pass runtime overrides directly to load_configuration
 case = load_configuration(
     "workflow_config.yaml",
-    dResolution_meter_in=5000.0,
-    sWorkspace_output_in="./custom_output",
+    resolution_meter=5000.0,
+    workspace_output="./custom_output",
 )
 case.setup()
 case.run()
@@ -238,21 +265,21 @@ case.run()
 
 ---
 
-### 4.5 Pillar 5: First-Class Template Generation (`create_model_configuration`)
+### 4.5 Pillar 5: First-Class Template Generation (`create_configuration`)
 Rather than maintaining loose, ad-hoc template generator scripts in `examples/` that drift, suffer from typos, or get left unmaintained, template generation is an intrinsic capability of `config_manager.py`. It produces human-readable, sectioned (or flat) YAML with paired basin YAML configurations:
 
 ```python
-from my_package import create_model_configuration
+from my_package import create_configuration
 
 # Generate sectioned YAML template and accompanying *_basins.yaml
-create_model_configuration("workflow_config.yaml", mesh_type="hexagon")
+create_configuration("workflow_config.yaml", mesh_type="hexagon")
 ```
 
 ---
 
 ## 5. Reusable Implementation Blueprint
 
-Below is the template for [`config_manager.py`](file:///Users/changliao/workspace/python/pyflowline/pyflowline/configuration/config_manager.py) ready to be dropped into any project:
+Below is the template for [`config_manager.py`](file:///Users/changliao/workspace/python/pyflowline/pyflowline/config/config_manager.py) ready to be dropped into any project:
 
 ```python
 """Unified Configuration Manager Blueprint.
@@ -450,7 +477,23 @@ def load_configuration(filename: str | Path, **kwargs) -> Any:
     return CaseEngine(config)
 
 
-def create_model_configuration(
+def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs) -> Any:
+    """Instantiate execution object from a YAML path or in-memory dictionary."""
+    if isinstance(config_or_path, (str, Path)):
+        return load_configuration(config_or_path, **kwargs)
+    if not isinstance(config_or_path, dict):
+        raise TypeError("config_or_path must be a path string, Path, or dict")
+
+    config = compile_workflow(config_or_path) if "workflow" in config_or_path else dict(config_or_path)
+    for k, v in kwargs.items():
+        if v is not None:
+            config[k] = v
+
+    from my_package.classes.case import CaseEngine
+    return CaseEngine(config)
+
+
+def create_configuration(
     filename: str | Path,
     mesh_type: str = "default",
     case_index: int = 1,
@@ -508,9 +551,6 @@ def create_model_configuration(
     return config_data
 
 
-# Unified cross-project aliases
-create_workflow = load_configuration
-load_pyflowline_config = load_workflow_config
 dump_workflow_config = _dump_config_file
 ```
 
@@ -522,11 +562,10 @@ dump_workflow_config = _dump_config_file
 """Configuration package interface."""
 from __future__ import annotations
 
-import sys
 from my_package.config import config_manager
 from my_package.config.config_manager import (
     compile_workflow,
-    create_model_configuration,
+    create_configuration,
     create_workflow,
     dump_workflow_config,
     join_project_path,
@@ -536,21 +575,16 @@ from my_package.config.config_manager import (
     project_root,
 )
 
-# Backwards-compatibility module shims
-sys.modules.setdefault("my_package.config.config_manager", config_manager)
-sys.modules.setdefault("my_package.config.path_manager", config_manager)
-sys.modules.setdefault("my_package.config.read_configuration_file", config_manager)
-
 __all__ = [
     "compile_workflow",
-    "create_model_configuration",
+    "create_configuration",
     "create_workflow",
     "dump_workflow_config",
+    "join_project_path",
     "load_configuration",
     "load_workflow_config",
     "package_root",
     "project_root",
-    "join_project_path",
     "config_manager",
 ]
 ```
@@ -566,7 +600,7 @@ When migrating a new project (e.g. `pyearthbuffer`, `pyearthriver`, `hexwatershe
 3. [ ] Define `_select_platform_path` for macOS / Linux / Windows compatibility.
 4. [ ] Define `compile_workflow` mapping user-friendly names to backend-native keys.
 5. [ ] Wire `load_configuration` and `create_workflow` to instantiate the project's primary case or pipeline object.
-6. [ ] Delete legacy `path_manager.py`, `read_*.py`, and `change_*_key_value.py` files.
-7. [ ] Add `my_package.config` alias in `my_package/__init__.py`.
+6. [ ] Delete legacy `configuration/` subpackages, `path_manager.py`, `read_*.py`, `change_*_key_value.py`, and all backward-compatibility aliases or `sys.modules` shims.
+7. [ ] Re-export `config` and the 9 canonical functions in `my_package/__init__.py`.
 8. [ ] Replace on-disk configuration mutations with clean `load_configuration(path, override_arg=val)`.
-9. [ ] Provide `create_model_configuration` supporting dual YAML/JSON template generation.
+9. [ ] Provide `create_configuration` supporting YAML-only template generation (rejecting `.json` paths with `ValueError`).

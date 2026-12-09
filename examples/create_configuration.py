@@ -6,7 +6,7 @@ from pathlib import Path
 oPath_parent = Path(__file__).resolve().parents[1]
 sys.path.append(str(oPath_parent))
 
-from pyflowline.configuration import create_pyflowline_template_configuration_file
+from pyflowline import create_configuration
 
 parser = argparse.ArgumentParser(
     description="Create a PyFlowline YAML model configuration template."
@@ -27,7 +27,7 @@ parser.add_argument(
 )
 
 # Example usage:
-# python create_model_configuration.py --sMesh_type hexagon --iCase_index 1 --dResolution_meter 50000 --sDate 20230101
+# python create_configuration.py --sMesh_type hexagon --iCase_index 1 --dResolution_meter 50000 --sDate 20230101
 pArgs = parser.parse_args()
 
 sMesh_type = pArgs.sMesh_type
@@ -44,15 +44,15 @@ if pArgs.sFilename_output:
 else:
     oFilename_config = oFolder_input.joinpath(f"template_{sMesh_type}.yaml")
 
-oPyflowline = create_pyflowline_template_configuration_file(
-    str(oFilename_config),
-    sWorkspace_input=str(oFolder_input),
-    sWorkspace_output=str(oFolder_output),
-    iFlag_use_mesh_dem_in=1,
-    sMesh_type_in=sMesh_type,
-    iCase_index_in=iCase_index,
-    dResolution_meter_in=dResolution_meter,
-    sDate_in=sDate,
+oPyflowline = create_configuration(
+    oFilename_config,
+    mesh_type=sMesh_type,
+    case_index=iCase_index,
+    resolution_meter=dResolution_meter,
+    date=sDate,
+    workspace_input=oFolder_input,
+    workspace_output=oFolder_output,
+    use_mesh_dem=True,
 )
 
 print(f"Generated YAML template configuration at: {oFilename_config}")

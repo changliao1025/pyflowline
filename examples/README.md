@@ -6,9 +6,9 @@ This directory contains examples demonstrating how to configure and execute PyFl
 
 YAML is the configuration format for PyFlowline, offering human-friendly syntax, comment support, and structured sections (`workflow`, `resolutions`, `region`, `flags`, `paths`, and `basins`).
 
-- **`create_model_configuration.py`**: Generates a template YAML configuration file for a given mesh type and resolution. You can edit this file and then use it for actual simulations.
+- **`create_configuration.py`**: Generates a template YAML configuration file for a given mesh type and resolution. You can edit this file and then use it for actual simulations.
   ```bash
-  python create_model_configuration.py --sMesh_type hexagon --dResolution_meter 50000 --sDate 20230101
+  python create_configuration.py --sMesh_type hexagon --dResolution_meter 50000 --sDate 20230101
   ```
 
 - **`susquehanna/run_simulation_<meshtype>.py`**: Demonstrates how to load a YAML domain configuration, configure basin outlets, and run simulations for different mesh families:

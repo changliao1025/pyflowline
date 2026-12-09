@@ -24,9 +24,9 @@ The example `run_simulation_mpas.py` script import a few packages and functions.
     import os, sys
     from pathlib import Path
     from os.path import realpath
-    from pyflowline.configuration.read_configuration_file import pyflowline_read_configuration_file
+    from pyflowline.config import load_configuration
 
-The `pyflowline_read_configuration_file` function reads in a JSON configuration file and loads all the necessary model parameters.
+The `load_configuration` function reads a YAML configuration file and loads all the necessary model parameters.
 
 
 ================
@@ -70,7 +70,7 @@ Set up case information and read the configuration file.
     Date='20220901'
 
 
-    oPyflowline = pyflowline_read_configuration_file(sFilename_configuration_in, \
+    oPyflowline = load_configuration(sFilename_configuration_in, \
        iCase_index_in=iCase_index, sDate_in=sDate)
     oPyflowline.aBasin[0].dLatitude_outlet_degree=39.462000
     oPyflowline.aBasin[0].dLongitude_outlet_degree=-76.009300

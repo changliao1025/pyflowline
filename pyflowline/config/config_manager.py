@@ -16,11 +16,11 @@ except ImportError:
     HAVE_YAML = False
 
 # ==============================================================================
-# Project & Package Path Resolution (formerly path_manager)
+# Project & Package Path Resolution
 # ==============================================================================
 
 
-def pyflowline_package_root(package_name: str = "pyflowline") -> Path:
+def package_root(package_name: str = "pyflowline") -> Path:
     """Get the installation root directory of the package."""
     try:
         return Path(str(importlib_resources.files(package_name))).resolve()
@@ -28,68 +28,19 @@ def pyflowline_package_root(package_name: str = "pyflowline") -> Path:
         return Path(__file__).resolve().parents[1]
 
 
-def root_path_from_setup_file() -> Path:
-    """Return the top-level (root) path of the pyflowline project.
-
-    Navigates upwards from this file's path until finding a directory
-    containing setup.py or pyproject.toml.
-    """
+def project_root() -> Path:
+    """Find repository root by searching upward for setup.py or pyproject.toml."""
     this_path = Path(__file__).resolve()
     for parent in this_path.parents:
         if (parent / "setup.py").exists() or (parent / "pyproject.toml").exists():
             return parent
-    raise FileNotFoundError("Project root marker (setup.py or pyproject.toml) not found.")
-
-
-def root_path_from_pyflowline_package_root() -> Path:
-    """Get the parent directory of the pyflowline package root."""
-    return pyflowline_package_root().parent
-
-
-def root_path_from_path_manager_location() -> Path:
-    """Return the top-level root path assuming fixed directory layout:
-    root_path/pyflowline/configuration/config_manager.py
-    """
-    return Path(__file__).resolve().parents[2]
-
-
-def pyflowline_project_root() -> Path:
-    """Find the root path of the project.
-
-    Searches upward for a project marker (setup.py, pyproject.toml),
-    falling back to package root parent.
-    """
-    try:
-        return root_path_from_setup_file()
-    except FileNotFoundError:
-        return root_path_from_pyflowline_package_root()
-    except Exception as exc:
-        raise RuntimeError(
-            f"An unexpected error occurred while locating the project root: {exc}"
-        ) from exc
-
-
-package_root = pyflowline_package_root
-project_root = pyflowline_project_root
+    return package_root().parent
 
 
 def join_project_path(*args: str) -> Path:
     """Join components of a path relative to the project root."""
-    return pyflowline_project_root().joinpath(*args)
+    return project_root().joinpath(*args)
 
-
-class _PathManagerNamespace:
-    """Backwards-compatible path_manager namespace object."""
-
-    pyflowline_project_root = staticmethod(pyflowline_project_root)
-    pyflowline_package_root = staticmethod(pyflowline_package_root)
-    join_project_path = staticmethod(join_project_path)
-    root_path_from_setup_file = staticmethod(root_path_from_setup_file)
-    root_path_from_pyflowline_package_root = staticmethod(root_path_from_pyflowline_package_root)
-    root_path_from_path_manager_location = staticmethod(root_path_from_path_manager_location)
-
-
-path_manager = _PathManagerNamespace()
 
 # ==============================================================================
 # PyFlowline Workflow Configuration Manager
@@ -637,7 +588,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     return native
 
 
-def load_pyflowline_config(filename: str | Path) -> dict[str, Any]:
+def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     """Load a workflow YAML file, apply defaults, and resolve paths.
 
     Features:
@@ -724,11 +675,7 @@ def load_pyflowline_config(filename: str | Path) -> dict[str, Any]:
     return config
 
 
-# Alias for cross-project naming consistency with pyearthmesh
-load_workflow_config = load_pyflowline_config
-
-
-def dump_pyflowline_config(
+def dump_workflow_config(
     config: dict[str, Any],
     filename: str | Path,
 ) -> None:
@@ -736,16 +683,12 @@ def dump_pyflowline_config(
     _dump_config_file(config, Path(filename))
 
 
-# Alias for cross-project naming consistency with pyearthmesh
-dump_workflow_config = dump_pyflowline_config
-
-
 # ==============================================================================
-# Model Loading & Workflow Factory (formerly read_configuration_file)
+# Model Loading & Workflow Factory
 # ==============================================================================
 
 
-def pyflowline_read_configuration_file(
+def load_configuration(
     sFilename_configuration_in: str | Path,
     iFlag_standalone_in: int | None = 1,
     iFlag_create_directory_in: int | None = None,
@@ -759,6 +702,7 @@ def pyflowline_read_configuration_file(
     sDate_in: str | None = None,
     sDggrid_type_in: str | None = None,
     sWorkspace_output_in: str | Path | None = None,
+    **kwargs: Any,
 ):
     """Read a PyFlowline model configuration from YAML.
 
@@ -793,7 +737,7 @@ def pyflowline_read_configuration_file(
         return None
 
     # Load configuration (handles YAML comments, relative paths, platform paths)
-    aConfig: dict[str, Any] = load_pyflowline_config(resolved_path)
+    aConfig: dict[str, Any] = load_workflow_config(resolved_path)
 
     from pyflowline.classes.pycase import flowlinecase
 
@@ -831,6 +775,23 @@ def pyflowline_read_configuration_file(
     if sWorkspace_output_in is not None:
         aConfig["sWorkspace_output"] = str(sWorkspace_output_in)
 
+    alias_map = {
+        "mesh_type": "sMesh_type",
+        "case_index": "iCase_index",
+        "date": "sDate",
+        "resolution_meter": "dResolution_meter",
+        "resolution": "dResolution_meter",
+        "resolution_degree": "dResolution_degree",
+        "workspace_output": "sWorkspace_output",
+        "workspace_input": "sWorkspace_input",
+        "use_mesh_dem": "iFlag_use_mesh_dem",
+        "standalone": "iFlag_standalone",
+    }
+    for k, v in kwargs.items():
+        if v is not None:
+            target_key = alias_map.get(k, k)
+            aConfig[target_key] = v
+
     sWorkspace_output = aConfig.get("sWorkspace_output", "./output")
     try:
         Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
@@ -843,11 +804,7 @@ def pyflowline_read_configuration_file(
     return oPyflowline
 
 
-# Alias for cross-project consistency with mpas_land_mesh / pyearthmesh
-load_configuration = pyflowline_read_configuration_file
-
-
-def create_workflow(config_or_path: str | Path | dict[str, Any], **kwargs):
+def create_workflow(config_or_path: str | Path | dict[str, Any] | WorkflowSpec, **kwargs):
     """Factory function: load configuration and return an instantiated flowlinecase."""
     from pyflowline.classes.pycase import flowlinecase
 
@@ -981,12 +938,12 @@ class FlowlineConfigManager:
     @staticmethod
     def load_config(filename: str | Path) -> dict[str, Any]:
         """Load PyFlowline configuration from a YAML file."""
-        return load_pyflowline_config(filename)
+        return load_workflow_config(filename)
 
     @staticmethod
     def dump_config(config: dict[str, Any], filename: str | Path) -> None:
         """Dump PyFlowline configuration to a YAML file."""
-        dump_pyflowline_config(config, filename)
+        dump_workflow_config(config, filename)
 
 
 class JigsawConfigManager:
@@ -1096,13 +1053,23 @@ class JigsawConfigManager:
         _dump_config_file(config, Path(filename))
 
 
-# Functions for backwards compatibility
-def create_basin_template_configuration_file(sFilename_basins, nBasin=1):
-    """Generate basin configuration using the BasinConfigManager."""
-    return BasinConfigManager.create_multiple_basins(sFilename_basins, nBasin)
+def create_basin_configuration(
+    filename: str | Path,
+    n_basins: int = 1,
+    custom_values: dict[str, Any] | None = None,
+):
+    """Generate a basin YAML configuration file."""
+    return BasinConfigManager.create_multiple_basins(
+        filename, n_basins, custom_values=custom_values
+    )
 
 
-def create_model_configuration(
+def create_jigsaw_configuration(filename: str | Path, **kwargs: Any) -> dict[str, Any]:
+    """Generate a JIGSAW YAML configuration file."""
+    return JigsawConfigManager.create_template_config(filename, custom_values=kwargs)
+
+
+def create_configuration(
     filename: str | Path,
     mesh_type: str = "hexagon",
     case_index: int = 1,
@@ -1116,7 +1083,7 @@ def create_model_configuration(
     sectioned: bool = True,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Generate a PyFlowline YAML template configuration file.
+    """Generate a PyFlowline YAML configuration file.
 
     Supports:
         - YAML (.yaml / .yml): human-friendly, sectioned (default) or flat format
@@ -1130,30 +1097,11 @@ def create_model_configuration(
         )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Normalize legacy keyword overrides if passed via kwargs
-    if "sMesh_type_in" in kwargs and kwargs["sMesh_type_in"] is not None:
-        mesh_type = str(kwargs.pop("sMesh_type_in"))
-    if "iCase_index_in" in kwargs and kwargs["iCase_index_in"] is not None:
-        case_index = int(kwargs.pop("iCase_index_in"))
-    if "sDate_in" in kwargs and kwargs["sDate_in"] is not None:
-        date = str(kwargs.pop("sDate_in"))
-    if "dResolution_meter_in" in kwargs and kwargs["dResolution_meter_in"] is not None:
-        resolution_meter = float(kwargs.pop("dResolution_meter_in"))
-    if "dResolution_degree_in" in kwargs and kwargs["dResolution_degree_in"] is not None:
-        resolution_degree = float(kwargs.pop("dResolution_degree_in"))
-    if "sWorkspace_input" in kwargs and workspace_input is None:
-        workspace_input = kwargs.pop("sWorkspace_input")
-    if "sWorkspace_output_in" in kwargs and kwargs["sWorkspace_output_in"] is not None:
-        workspace_output = kwargs.pop("sWorkspace_output_in")
-    elif "sWorkspace_output" in kwargs and workspace_output is None:
-        workspace_output = kwargs.pop("sWorkspace_output")
-    if "iFlag_use_mesh_dem_in" in kwargs and kwargs["iFlag_use_mesh_dem_in"] is not None:
-        kwargs["iFlag_use_mesh_dem"] = kwargs.pop("iFlag_use_mesh_dem_in")
-    if "sModel_in" in kwargs and kwargs["sModel_in"] is not None:
-        kwargs["sModel"] = kwargs.pop("sModel_in")
+    if "use_mesh_dem" in kwargs and "iFlag_use_mesh_dem" not in kwargs:
+        kwargs["iFlag_use_mesh_dem"] = int(bool(kwargs.pop("use_mesh_dem")))
 
     sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins.yaml")
-    create_basin_template_configuration_file(sFilename_basins, n_outlets)
+    create_basin_configuration(sFilename_basins, n_outlets)
 
     date_str = date or datetime.datetime.today().strftime("%Y%m%d")
     ws_in = str(workspace_input) if workspace_input else str(dest_path.parent / "input")
@@ -1230,48 +1178,6 @@ def create_model_configuration(
     return config_data
 
 
-create_pyflowline_template_configuration_file = create_model_configuration
-pyflowline_create_template_configuration_file = create_model_configuration
-
-
-def create_jigsaw_template_configuration_file(sFilename_config, **kwargs):
-    """Generate JIGSAW YAML config template file using parameter keywords."""
-    return JigsawConfigManager.create_template_config(sFilename_config, custom_values=kwargs)
-
-
-def change_config_key_value(
-    sFilename_config_in: str | Path,
-    sKey: str,
-    new_value: Any,
-    iFlag_basin_in: Any = None,
-    iBasin_index_in: Any = None,
-) -> None:
-    """Safely update a key value in a YAML configuration file."""
-    target = Path(sFilename_config_in).expanduser().resolve()
-    data = _parse_config_file(target)
-
-    if isinstance(new_value, Path):
-        new_value = str(new_value)
-
-    idx = int(iBasin_index_in) if iBasin_index_in is not None else 0
-
-    if iFlag_basin_in is None:
-        if isinstance(data, dict):
-            data[sKey] = new_value
-        elif isinstance(data, list) and len(data) > 0:
-            data[idx][sKey] = new_value
-    else:
-        if isinstance(data, list) and len(data) > 0:
-            data[idx][sKey] = new_value
-        elif isinstance(data, dict):
-            data[sKey] = new_value
-
-    _dump_config_file(data, target)
-
-
-change_config_keys_values = change_config_key_value
-
-
 __all__ = [
     "DEFAULT_BASIN_CONFIG",
     "DEFAULT_FLOWLINE_CONFIG",
@@ -1279,28 +1185,15 @@ __all__ = [
     "FlowlineConfigManager",
     "JigsawConfigManager",
     "WorkflowSpec",
-    "change_config_key_value",
-    "change_config_keys_values",
     "compile_workflow",
-    "create_basin_template_configuration_file",
-    "create_jigsaw_template_configuration_file",
-    "create_model_configuration",
-    "create_pyflowline_template_configuration_file",
+    "create_basin_configuration",
+    "create_configuration",
+    "create_jigsaw_configuration",
     "create_workflow",
-    "dump_pyflowline_config",
     "dump_workflow_config",
     "join_project_path",
     "load_configuration",
-    "load_pyflowline_config",
     "load_workflow_config",
     "package_root",
-    "path_manager",
     "project_root",
-    "pyflowline_create_template_configuration_file",
-    "pyflowline_package_root",
-    "pyflowline_project_root",
-    "pyflowline_read_configuration_file",
-    "root_path_from_path_manager_location",
-    "root_path_from_pyflowline_package_root",
-    "root_path_from_setup_file",
 ]

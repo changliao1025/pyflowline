@@ -23,15 +23,9 @@ from pyearthriver.formats.load_flowline import read_flowlines_from_vector
 
 from pyflowline.classes.pycase import flowlinecase
 from pyflowline.formats.convert_attributes import convert_gcs_attributes_to_cell
-from pyflowline.formats.convert_boundary_to_vector import (
-    convert_boundary_to_geojson,
-    convert_boundary_to_vector,
-)
+from pyflowline.formats.convert_boundary_to_vector import convert_boundary_to_vector
 from pyflowline.formats.convert_coordinates import convert_gcs_coordinates_to_cell
-from pyflowline.formats.convert_flowline_to_vector import (
-    convert_flowline_to_geojson,
-    convert_flowline_to_vector,
-)
+from pyflowline.formats.convert_flowline_to_vector import convert_flowline_to_vector
 from pyflowline.formats.export_flowline import export_flowline_to_vector
 from pyflowline.formats.export_vertex import export_vertex_to_vector
 from pyflowline.formats.read_flowline import read_flowline_vector
@@ -162,8 +156,8 @@ class TestPyEarthIntegration(unittest.TestCase):
         self.assertEqual(len(flowlines), 1)
         self.assertEqual(flowlines[0].lFlowlineID, 1)
 
-    def test_convert_flowline_to_geojson(self):
-        """Test converting a vector flowline dataset to GeoJSON."""
+    def test_convert_flowline_to_vector(self):
+        """Test converting a vector flowline dataset to GeoJSON using convert_flowline_to_vector."""
         geojson_data = {
             "type": "FeatureCollection",
             "features": [
@@ -187,7 +181,7 @@ class TestPyEarthIntegration(unittest.TestCase):
             with open(input_path, "w", encoding="utf-8") as f:
                 json.dump(geojson_data, f)
 
-            flowlines = convert_flowline_to_geojson(input_path, output_path)
+            flowlines = convert_flowline_to_vector(input_path, output_path)
             self.assertEqual(len(flowlines), 1)
             self.assertEqual(flowlines[0].lFlowlineID, 42)
             self.assertTrue(os.path.isfile(output_path))
@@ -199,10 +193,10 @@ class TestPyEarthIntegration(unittest.TestCase):
             self.assertEqual(reloaded[0].iStream_order, 2)
             self.assertEqual(reloaded[0].dDrainage_area, 50000.0)
 
-    def test_convert_flowline_to_geojson_file_not_found(self):
+    def test_convert_flowline_to_vector_file_not_found(self):
         """Test FileNotFoundError when input file does not exist."""
         with self.assertRaises(FileNotFoundError):
-            convert_flowline_to_geojson(
+            convert_flowline_to_vector(
                 "/path/to/non_existent_flowline.geojson", "/path/to/out.geojson"
             )
 
@@ -275,8 +269,11 @@ class TestPyEarthIntegration(unittest.TestCase):
             self.assertTrue(os.path.isfile(output_path))
 
             # Test largest polygon extraction
-            success_largest = convert_boundary_to_geojson(
-                input_path, output_largest_path, iFlag_largest_polygon_in=1
+            success_largest = convert_boundary_to_vector(
+                input_path,
+                output_largest_path,
+                iFlag_largest_polygon_in=1,
+                target_epsg=4326,
             )
             self.assertTrue(success_largest)
             self.assertTrue(os.path.isfile(output_largest_path))

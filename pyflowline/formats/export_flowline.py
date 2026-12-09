@@ -3,61 +3,15 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
-from osgeo import osr
 from pyearthmesh.classes.link import pycelllink
 from pyearthriver.classes.edge import pyedge
 from pyearthriver.formats.export_flowline import export_flowline_to_vector
 
 __all__ = [
     "export_flowline_to_vector",
-    "export_flowline_to_geojson",
-    "export_flowline_to_shapefile",
     "export_flowline_info_to_json",
 ]
-
-
-def export_flowline_to_geojson(
-    aFlowline_in: list,
-    sFilename_json_in: str,
-    iFlag_projected_in: int | None = None,
-    pSpatial_reference_in: osr.SpatialReference | str | None = None,
-    aAttribute_field: list[str] | None = None,
-    aAttribute_data: list[list[Any]] | None = None,
-    aAttribute_dtype: list[str] | None = None,
-) -> None:
-    """Export flowline objects to GeoJSON or any vector format."""
-    return export_flowline_to_vector(
-        aFlowline_in=aFlowline_in,
-        sFilename_vector_out=sFilename_json_in,
-        iFlag_projected_in=iFlag_projected_in,
-        pSpatial_reference_in=pSpatial_reference_in,
-        aAttribute_field=aAttribute_field,
-        aAttribute_data=aAttribute_data,
-        aAttribute_dtype=aAttribute_dtype,
-    )
-
-
-def export_flowline_to_shapefile(
-    iFlag_projected_in: int | None,
-    aFlowline_in: list,
-    pSpatial_reference_in: osr.SpatialReference | str | None,
-    sFilename_shapefile_in: str,
-    aAttribute_field: list[str] | None = None,
-    aAttribute_data: list[list[Any]] | None = None,
-    aAttribute_dtype: list[str] | None = None,
-) -> None:
-    """Export flowline objects to ESRI Shapefile or any vector format."""
-    return export_flowline_to_vector(
-        aFlowline_in=aFlowline_in,
-        sFilename_vector_out=sFilename_shapefile_in,
-        iFlag_projected_in=iFlag_projected_in,
-        pSpatial_reference_in=pSpatial_reference_in,
-        aAttribute_field=aAttribute_field,
-        aAttribute_data=aAttribute_data,
-        aAttribute_dtype=aAttribute_dtype,
-    )
 
 
 def export_flowline_info_to_json(aCell, aCell_intersect_in, aFlowline_in, sFilename_json_out):

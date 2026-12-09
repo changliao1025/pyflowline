@@ -11,7 +11,7 @@ import logging
 import sys
 from pathlib import Path
 
-from pyflowline.configuration import load_configuration, path_manager
+from pyflowline.config import load_configuration, project_root
 
 logging.basicConfig(
     level=logging.INFO,
@@ -45,7 +45,7 @@ def main() -> None:
     if args.config:
         sFilename_workflow = Path(args.config).expanduser().resolve()
     else:
-        oPath_root = path_manager.pyflowline_project_root()
+        oPath_root = project_root()
         sFilename_workflow = oPath_root.joinpath(
             "data", "susquehanna", "input", "pyflowline_susquehanna_latlon.yaml"
         )

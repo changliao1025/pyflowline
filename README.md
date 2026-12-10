@@ -1,4 +1,9 @@
+
 ### PyFlowline
+
+
+<img src="figures/pyflowline_logo.svg" alt="PyFlowline Logo" width="480" align="right">
+
 
 [![DOI](https://joss.theoj.org/papers/10.21105/joss.05446/status.svg)](https://doi.org/10.21105/joss.05446)
 [![DOI](https://zenodo.org/badge/368338554.svg)](https://zenodo.org/badge/latestdoi/368338554)

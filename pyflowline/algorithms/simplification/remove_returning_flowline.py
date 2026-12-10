@@ -1,8 +1,7 @@
 import copy
 
 import numpy as np
-
-from pyflowline.formats.convert_coordinates import convert_gcs_coordinates_to_flowline
+from pyearthriver.formats.convert_coordinates import convert_gcs_coordinates_to_flowline
 
 
 def remove_returning_flowline(iMesh_type_in, aCell_intersect_in, pVertex_outlet_in):

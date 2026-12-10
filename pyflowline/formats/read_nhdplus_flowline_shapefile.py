@@ -2,8 +2,7 @@ import os
 
 import numpy as np
 from osgeo import gdal, ogr, osr
-
-from pyflowline.formats.convert_coordinates import convert_gcs_coordinates_to_flowline
+from pyearthriver.formats.convert_coordinates import convert_gcs_coordinates_to_flowline
 
 
 def read_nhdplus_flowline_shapefile_attribute(sFilename_shapefile_in):

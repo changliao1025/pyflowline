@@ -32,7 +32,6 @@ classifiers = [
 dependencies = [
     "numpy",
     "gdal",
-    "netCDF4",
     "rtree",
     "pyearth",
     "pyearthriver>=0.1.1",
@@ -48,8 +47,7 @@ Repository = "https://github.com/changliao1025/pyflowline"
 
 [project.optional-dependencies]
 visualization = [
-    "matplotlib",
-    "cartopy>=0.21.0",
+    "pyearthviz",
     "simplekml",
 ]
 

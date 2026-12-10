@@ -34,14 +34,15 @@ PyFlowline depends on the following packages
 
 1. `numpy`
 2. `gdal`
-3. `netCDF4`
+3. `pyearth`
+4. `pyearthmesh`
+5. `pyearthriver`
+
 
 PyFlowline also has three optional dependency packages
 
-1. `cython` for performance
-2. `matplotlib` for visualization
-3. `cartopy` for visualization
-4. `simplekml` for Google Earth KML support
+1. `pyearthviz` for visualization
+
 
 ### Installation
 

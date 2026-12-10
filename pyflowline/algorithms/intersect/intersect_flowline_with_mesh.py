@@ -3,12 +3,10 @@ import os
 import numpy as np
 from osgeo import ogr, osr
 from pyearth.gis.location.get_geometry_coordinates import get_geometry_coordinates
+from pyearthriver.formats.convert_coordinates import convert_gcs_coordinates_to_flowline
 from rtree.index import Index as RTreeindex
 
-from pyflowline.formats.convert_coordinates import (
-    convert_gcs_coordinates_to_cell,
-    convert_gcs_coordinates_to_flowline,
-)
+from pyflowline.formats.convert_coordinates import convert_gcs_coordinates_to_cell
 
 
 def intersect_flowline_with_mesh(

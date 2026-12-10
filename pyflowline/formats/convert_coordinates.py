@@ -1,5 +1,3 @@
-import importlib.util
-
 from pyearth.gis.spatialref.reproject_coordinates import reproject_coordinates
 from pyearthmesh.classes.dggrid import pydggrid
 from pyearthmesh.classes.hexagon import pyhexagon
@@ -11,10 +9,9 @@ from pyearthriver.classes.edge import pyedge
 from pyearthriver.classes.flowline import pyflowline
 from pyearthriver.classes.vertex import pyvertex
 
-iFlag_cython = importlib.util.find_spec("cython")
-if iFlag_cython is not None:
+try:
     from pyearth.gis.geometry.kernel import calculate_angle_between_point
-else:
+except ImportError:
     from pyearth.gis.geometry.calculate_angle_between_point import calculate_angle_between_point
 
 
@@ -143,32 +140,6 @@ def convert_gcs_coordinates_to_cell(
                                 else:
                                     print("What mesh type are you using?")
                         return None
-
-
-def convert_gcs_coordinates_to_flowline(aCoordinates_in):
-    """convert coordinates to flowline, but we cannot setup index and id yet
-
-    Args:
-        aCoordinates_in (_type_): _description_
-
-    Returns:
-        _type_: _description_
-    """
-
-    npoint = len(aCoordinates_in)
-    aVertex = [
-        pyvertex({"dLongitude_degree": x, "dLatitude_degree": y}) for x, y in aCoordinates_in
-    ]
-    aEdge = [
-        pyedge(aVertex[j], aVertex[j + 1])
-        for j in range(npoint - 1)
-        if aVertex[j] != aVertex[j + 1]
-    ]
-    if len(aEdge) == 0:
-        print("No edge is created")
-        return None
-
-    return pyflowline(aEdge)
 
 
 def convert_pcs_coordinates_to_flowline(aCoordinates_in, pProjection_in):

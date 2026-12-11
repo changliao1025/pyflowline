@@ -298,6 +298,9 @@ class flowlinecase:
         if "iFlag_run_jigsaw" in aConfig_in:
             self.iFlag_run_jigsaw = int(aConfig_in["iFlag_run_jigsaw"])
 
+        self.iFlag_process_coastline = int(bool(aConfig_in.get("iFlag_process_coastline", 1)))
+        self.aConfig_preprocessing = dict(aConfig_in.get("aConfig_preprocessing") or {})
+
         if "iFlag_use_mesh_dem" in aConfig_in:
             self.iFlag_use_mesh_dem = int(aConfig_in["iFlag_use_mesh_dem"])
 
@@ -729,6 +732,11 @@ class flowlinecase:
             self.pyflowline_convert_watershed_boundary_to_vector()
             pass
 
+        if self.iFlag_process_coastline == 1 and (
+            self.iFlag_run_jigsaw == 1 or getattr(self, "iFlag_land_ocean_mask", 0) == 1
+        ):
+            self.preprocess_mesh()
+
         if self.iFlag_mesh_boundary == 1:
             self.pyflowline_convert_mesh_boundary_to_vector()
             pass
@@ -1154,6 +1162,70 @@ class flowlinecase:
             self.aFlowline_simplified = aFlowline_out
 
         return aFlowline_out
+
+    def preprocess_mesh(self):
+        """Preprocess coastline/land-ocean mask and reconcile with basin river flowlines."""
+        from pyearthmesh.utility.coastline.preprocess import (
+            preprocess_coastline_and_land_ocean_mask,
+        )
+
+        prep = dict(getattr(self, "aConfig_preprocessing", None) or {})
+        river_vectors = []
+        for candidate in (prep.get("river_network_vector"),):
+            if isinstance(candidate, (list, tuple)):
+                river_vectors.extend(str(p) for p in candidate if p)
+            elif candidate:
+                river_vectors.append(str(candidate))
+
+        for basin in getattr(self, "aBasin", None) or []:
+            for attr in ("sFilename_flowline_filter", "sFilename_flowline_raw"):
+                val = getattr(basin, attr, None)
+                if val and os.path.exists(val) and val not in river_vectors:
+                    river_vectors.append(val)
+                    break
+
+        jigsaw_cfg = getattr(self, "aConfig_jigsaw", None)
+        ocean_km = prep.get("ocean_km")
+        if ocean_km is None and isinstance(jigsaw_cfg, dict):
+            ocean_km = jigsaw_cfg.get("dResolution_ocean", 100.0)
+        land_km = prep.get("land_km")
+        if land_km is None and isinstance(jigsaw_cfg, dict):
+            land_km = jigsaw_cfg.get("dResolution_land", 50.0)
+        coastline_km = prep.get("coastline_km")
+        if coastline_km is None and isinstance(jigsaw_cfg, dict):
+            coastline_km = jigsaw_cfg.get("dResolution_coastline")
+
+        result = preprocess_coastline_and_land_ocean_mask(
+            output_workspace=self.sWorkspace_output,
+            ocean_km=float(ocean_km if ocean_km is not None else 100.0),
+            land_km=float(land_km if land_km is not None else 50.0),
+            coastline_km=float(coastline_km) if coastline_km is not None else None,
+            island_area_multiplier=float(prep.get("island_area_multiplier", 10.0)),
+            naturalearth_resolution=str(prep.get("naturalearth_resolution", "110m")),
+            land_vector_in=(prep.get("naturalearth_land") or prep.get("land_vector") or None),
+            river_network_vector=river_vectors or None,
+            region_geometry=prep.get("region_geometry") or None,
+            remove_internal_rings=bool(prep.get("remove_internal_rings", True)),
+            antarctic=bool(prep.get("antarctic", False)),
+            simplify_coastline=bool(prep.get("simplify_coastline", False)),
+            coastline_tolerance=float(prep.get("coastline_tolerance", 0.001)),
+            reconcile_rivers=bool(prep.get("reconcile_rivers", True)),
+            rasterize=bool(prep.get("rasterize", False)),
+            force=bool(prep.get("force", False)),
+        )
+
+        self.sFilename_coastline_boundary = result["coastline_vector"]
+        self.sFilename_coastline_boundary_geojson = result["coastline_vector"]
+        if isinstance(jigsaw_cfg, dict):
+            jigsaw_cfg["sFilename_coastline_vector"] = result["coastline_vector"]
+            jigsaw_cfg["iFlag_geom_coastline"] = True
+            jigsaw_cfg["nrow_space"] = result["nrow_space"]
+            jigsaw_cfg["ncolumn_space"] = result["ncolumn_space"]
+            if result.get("coastline_raster"):
+                jigsaw_cfg["sFilename_coastline_raster"] = result["coastline_raster"]
+                jigsaw_cfg["iFlag_spac_coastline"] = True
+
+        return result
 
     def pyflowline_mesh_generation(self, iFlag_antarctic_in=None, iFlag_arctic_in=None):
         """

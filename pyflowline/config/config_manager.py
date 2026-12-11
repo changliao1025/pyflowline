@@ -83,6 +83,7 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "iFlag_flowline": 1,
     "iFlag_run_jigsaw": 0,
     "iFlag_run_dggrid": 0,
+    "iFlag_process_coastline": 1,
     "iFlag_fill_hole": 0,
     "iFlag_break_by_distance": 0,
     "iFlag_user_provided_binary": 0,
@@ -515,6 +516,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "save_elevation": "iFlag_save_elevation",
             "disconnected": "iFlag_disconnected",
             "land_ocean_mask": "iFlag_land_ocean_mask",
+            "process_coastline": "iFlag_process_coastline",
             "standalone": "iFlag_standalone",
             "mesh_boundary": "iFlag_mesh_boundary",
             "simulation": "iFlag_simulation",
@@ -574,6 +576,26 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     if isinstance(jigsaw, dict) and jigsaw:
         native["jigsaw"] = jigsaw
         native["iFlag_run_jigsaw"] = 1
+
+    # Section 8: preprocessing (optional coastline / land-ocean mask & river reconciliation)
+    preprocessing = raw.get("preprocessing")
+    wf_section = workflow if isinstance(workflow, dict) else {}
+    prep_dict = dict(preprocessing) if isinstance(preprocessing, dict) else {}
+    if "process_coastline" in prep_dict and prep_dict["process_coastline"] is not None:
+        native["iFlag_process_coastline"] = int(bool(prep_dict["process_coastline"]))
+    elif "process_coastline" in wf_section and wf_section["process_coastline"] is not None:
+        native["iFlag_process_coastline"] = int(bool(wf_section["process_coastline"]))
+
+    if prep_dict or native.get("iFlag_process_coastline", 1) == 1:
+        res_section = resolutions if isinstance(resolutions, dict) else {}
+        paths_section = paths if isinstance(paths, dict) else {}
+        for res_key in ("ocean_km", "land_km", "coastline_km"):
+            if res_key in res_section and res_key not in prep_dict:
+                prep_dict[res_key] = res_section[res_key]
+        for path_key in ("naturalearth_land", "land_vector", "region_geometry"):
+            if path_key in paths_section and path_key not in prep_dict:
+                prep_dict[path_key] = _select_platform_path(paths_section[path_key])
+        native["aConfig_preprocessing"] = prep_dict
 
     # Date normalization
     if not native.get("sDate"):

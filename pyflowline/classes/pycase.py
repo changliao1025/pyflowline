@@ -151,6 +151,8 @@ class flowlinecase:
         self.iFlag_user_provided_binary = 0
         # self.iFlag_use_shapefile_extent = 1
         self.iFlag_force_watershed_boundary = 0
+        self.iFlag_endorheic_lake = 0
+        self.sFilename_lake_boundary_vector = ""
         self.iFlag_use_mesh_dem = 0
         self.iFlag_save_mesh = 0
         self.iFlag_simplification = 1  # user can turn on/off
@@ -276,6 +278,11 @@ class flowlinecase:
         else:
             self.iFlag_force_watershed_boundary = 0
 
+        if "iFlag_endorheic_lake" in aConfig_in:
+            self.iFlag_endorheic_lake = int(aConfig_in["iFlag_endorheic_lake"])
+        else:
+            self.iFlag_endorheic_lake = 0
+
         if "iFlag_simplification" in aConfig_in:
             self.iFlag_simplification = int(aConfig_in["iFlag_simplification"])
             # if simplification is desired, then we must activate flowline flag
@@ -390,6 +397,12 @@ class flowlinecase:
 
         if "sFilename_mesh_boundary" in aConfig_in:
             self.sFilename_mesh_boundary = aConfig_in["sFilename_mesh_boundary"]
+
+        if (
+            "sFilename_lake_boundary_vector" in aConfig_in
+            and aConfig_in["sFilename_lake_boundary_vector"]
+        ):
+            self.sFilename_lake_boundary_vector = aConfig_in["sFilename_lake_boundary_vector"]
 
         if "sFilename_coastline_boundary" in aConfig_in:
             self.sFilename_coastline_boundary = aConfig_in["sFilename_coastline_boundary"]
@@ -1211,7 +1224,7 @@ class flowlinecase:
             coastline_tolerance=float(prep.get("coastline_tolerance", 0.001)),
             reconcile_rivers=bool(prep.get("reconcile_rivers", True)),
             rasterize=bool(prep.get("rasterize", False)),
-            force=bool(prep.get("force", False)),
+            force=bool(prep.get("force", True)),
         )
 
         self.sFilename_coastline_boundary = result["coastline_vector"]
@@ -1254,6 +1267,13 @@ class flowlinecase:
                 iFlag_antarctic_in=iFlag_antarctic,
                 iFlag_arctic_in=iFlag_arctic,
             )
+
+            if self.iFlag_run_jigsaw == 1 and self.sMesh_type == "mpas":
+                sWorkspace_jigsaw = getattr(self, "sWorkspace_jigsaw", None)
+                if sWorkspace_jigsaw:
+                    sFilename_invert_mesh = os.path.join(sWorkspace_jigsaw, "out", "invert_mesh.nc")
+                    if os.path.isfile(sFilename_invert_mesh):
+                        self.sFilename_mpas_mesh_netcdf = sFilename_invert_mesh
 
             # no matter what type of mesh, we will convert it to geoparquet for easy visualization
             if self.sFilename_mesh_parquet and os.path.isfile(self.sFilename_mesh):
@@ -1402,6 +1422,9 @@ class flowlinecase:
         else:
             pass
 
+        if self.aCell:
+            self.pyflowline_burn_lake_boundary()
+
         return aCell_out
 
     def pyflowline_burn_watershed_boundary(self):
@@ -1433,6 +1456,7 @@ class flowlinecase:
             print(f"Found {len(aBoundary_geometry)} boundary features")
             if self.pRTree_mesh is not None:
                 for pBoundary in aBoundary_geometry:
+                    pBoundary_line = pBoundary.GetBoundary()
                     # Convert boundary to a bounding box
                     left, right, bottom, top = pBoundary.GetEnvelope()
                     pBound = (left, bottom, right, top)
@@ -1446,10 +1470,90 @@ class flowlinecase:
                         pRing.CloseRings()  # Close the ring
                         pCell_geometry = ogr.Geometry(ogr.wkbPolygon)
                         pCell_geometry.AddGeometry(pRing)
-                        # Check if the cell geometry Overlaps with the boundary
-                        if pCell_geometry.Overlaps(pBoundary):
+                        # Check if the cell geometry straddles or touches the boundary ring
+                        if pCell_geometry.Overlaps(pBoundary) or (
+                            pBoundary_line is not None and pCell_geometry.Intersects(pBoundary_line)
+                        ):
                             # Burn the boundary into the cell
                             self.aCell[k].iFlag_watershed_boundary_burned = 1
+
+        ptimer.stop()
+        return
+
+    def pyflowline_burn_lake_boundary(self):
+        """Burn endorheic lake interior and shoreline boundary flags into mesh cells."""
+        if self.iFlag_endorheic_lake != 1:
+            return
+
+        print("PyFlowline started burn lake boundary")
+        ptimer = pytimer()
+        ptimer.start()
+
+        for pCell in self.aCell:
+            pCell.iFlag_lake = 0
+            pCell.iFlag_lake_boundary = 0
+            pCell.lLakeID = -1
+
+        sFilename_lake = self.sFilename_lake_boundary_vector
+        if not sFilename_lake and isinstance(getattr(self, "aConfig_jigsaw", None), dict):
+            sFilename_lake = self.aConfig_jigsaw.get("sFilename_lake_boundary_vector") or ""
+
+        if not sFilename_lake or not os.path.isfile(sFilename_lake):
+            print(f"Lake boundary vector file does not exist: {sFilename_lake}")
+            ptimer.stop()
+            return
+
+        pDataSource = ogr.Open(sFilename_lake)
+        if pDataSource is None:
+            print(f"Failed to open lake boundary vector file: {sFilename_lake}")
+            ptimer.stop()
+            return
+
+        pLayer = pDataSource.GetLayer(0)
+        aLake_geometry = []
+        for pFeature in pLayer:
+            pGeometry = pFeature.GetGeometryRef()
+            if pGeometry is not None:
+                aLake_geometry.append(pGeometry.Clone())
+
+        print(f"Found {len(aLake_geometry)} lake boundary features")
+        for iLake_idx, pLake in enumerate(aLake_geometry, start=1):
+            left, right, bottom, top = pLake.GetEnvelope()
+            if self.pRTree_mesh is not None:
+                aCandidate = list(self.pRTree_mesh.intersection((left, bottom, right, top)))
+            else:
+                aCandidate = list(range(len(self.aCell)))
+
+            for k in aCandidate:
+                pCell = self.aCell[k]
+                pRing = ogr.Geometry(ogr.wkbLinearRing)
+                for pVertex in pCell.aVertex:
+                    pRing.AddPoint(pVertex.dLongitude_degree, pVertex.dLatitude_degree)
+                pRing.CloseRings()
+                pCell_geometry = ogr.Geometry(ogr.wkbPolygon)
+                pCell_geometry.AddGeometry(pRing)
+
+                pCenter = ogr.Geometry(ogr.wkbPoint)
+                pCenter.AddPoint(pCell.dLongitude_center_degree, pCell.dLatitude_center_degree)
+
+                is_overlap = pCell_geometry.Overlaps(pLake)
+                is_inside = pLake.Contains(pCenter) or pCell_geometry.Within(pLake)
+                if is_inside or is_overlap:
+                    pCell.iFlag_lake = 1
+                    pCell.lLakeID = iLake_idx
+                if is_overlap:
+                    pCell.iFlag_lake_boundary = 1
+
+        # Ensure every lake cell adjacent to a non-lake cell is marked as shoreline
+        cell_by_id = {pCell.lCellID: pCell for pCell in self.aCell}
+        for pCell in self.aCell:
+            if pCell.iFlag_lake != 1:
+                continue
+            for lNeighbor_id in getattr(pCell, "aNeighbor", []) or []:
+                pNeighbor = cell_by_id.get(lNeighbor_id)
+                if pNeighbor is not None and pNeighbor.iFlag_lake == 0:
+                    pCell.iFlag_lake_boundary = 1
+                    break
 
         ptimer.stop()
         return

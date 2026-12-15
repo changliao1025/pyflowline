@@ -1477,6 +1477,41 @@ class flowlinecase:
                             # Burn the boundary into the cell
                             self.aCell[k].iFlag_watershed_boundary_burned = 1
 
+                # Guarantee a watertight topological barrier: if any cell inside pBoundary
+                # is adjacent to a cell outside pBoundary without an intervening burned cell,
+                # mark the outside-adjacent cell as burned.
+                cell_by_id = {c.lCellID: c for c in self.aCell}
+                inside_map = {}
+                for pBoundary in aBoundary_geometry:
+                    left, right, bottom, top = pBoundary.GetEnvelope()
+                    aCand = (
+                        list(self.pRTree_mesh.intersection((left, bottom, right, top)))
+                        if self.pRTree_mesh is not None
+                        else list(range(len(self.aCell)))
+                    )
+                    for k in aCand:
+                        c = self.aCell[k]
+                        pt = ogr.Geometry(ogr.wkbPoint)
+                        pt.AddPoint(c.dLongitude_center_degree, c.dLatitude_center_degree)
+                        if pBoundary.Contains(pt):
+                            inside_map[c.lCellID] = True
+
+                for c in self.aCell:
+                    if not inside_map.get(c.lCellID, False):
+                        continue
+                    if c.iFlag_watershed_boundary_burned == 1:
+                        continue
+                    for nid in (
+                        getattr(c, "aNeighbor_land", []) or getattr(c, "aNeighbor", []) or []
+                    ):
+                        nb = cell_by_id.get(nid)
+                        if (
+                            nb is not None
+                            and not inside_map.get(nid, False)
+                            and nb.iFlag_watershed_boundary_burned == 0
+                        ):
+                            nb.iFlag_watershed_boundary_burned = 1
+
         ptimer.stop()
         return
 
@@ -1594,6 +1629,7 @@ class flowlinecase:
         ptimer = pytimer()
         ptimer.start()
         self.pyflowline_export_mesh_info_to_json()
+        self.pyflowline_export_mesh_flags_to_geojson()
         # convert the mesh into the kml format so it can be visualized in google earth and google map
         # should move this to the export function
         if iFlag_kml is not None:
@@ -1606,6 +1642,59 @@ class flowlinecase:
 
         self.tojson()
         ptimer.stop()
+        return
+
+    def pyflowline_export_mesh_flags_to_geojson(self):
+        """Export mesh cell polygons with watershed_boundary, lake, and stream flags to GeoJSON."""
+        if not getattr(self, "aCell", None):
+            return
+
+        sFilename_geojson = os.path.join(self.sWorkspace_output, "mesh_flags.geojson")
+        if os.path.exists(sFilename_geojson):
+            os.remove(sFilename_geojson)
+
+        pDriver = ogr.GetDriverByName("GeoJSON")
+        pDataSource = pDriver.CreateDataSource(sFilename_geojson)
+        pSrs = osr.SpatialReference()
+        pSrs.ImportFromEPSG(4326)
+        pLayer = pDataSource.CreateLayer("mesh_flags", srs=pSrs, geom_type=ogr.wkbPolygon)
+
+        for field_name in (
+            "cellid",
+            "watershed_boundary",
+            "stream_burned",
+            "lake",
+            "lake_boundary",
+            "lake_id",
+        ):
+            pLayer.CreateField(ogr.FieldDefn(field_name, ogr.OFTInteger64))
+
+        pLayerDefn = pLayer.GetLayerDefn()
+        for pCell in self.aCell:
+            pRing = ogr.Geometry(ogr.wkbLinearRing)
+            for pVertex in pCell.aVertex:
+                pRing.AddPoint(pVertex.dLongitude_degree, pVertex.dLatitude_degree)
+            pRing.CloseRings()
+            pPoly = ogr.Geometry(ogr.wkbPolygon)
+            pPoly.AddGeometry(pRing)
+
+            pFeature = ogr.Feature(pLayerDefn)
+            pFeature.SetGeometry(pPoly)
+            pFeature.SetField("cellid", int(pCell.lCellID))
+            pFeature.SetField(
+                "watershed_boundary", int(getattr(pCell, "iFlag_watershed_boundary_burned", 0))
+            )
+            pFeature.SetField(
+                "stream_burned",
+                1 if int(getattr(pCell, "iStream_segment_burned", -1)) > 0 else 0,
+            )
+            pFeature.SetField("lake", int(getattr(pCell, "iFlag_lake", 0)))
+            pFeature.SetField("lake_boundary", int(getattr(pCell, "iFlag_lake_boundary", 0)))
+            pFeature.SetField("lake_id", int(getattr(pCell, "lLakeID", -1)))
+            pLayer.CreateFeature(pFeature)
+
+        pDataSource = None
+        print(f"Exported mesh flags GeoJSON: {sFilename_geojson}")
         return
 
     def pyflowline_cleanup(self):

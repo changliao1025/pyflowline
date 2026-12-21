@@ -6,13 +6,13 @@ workflow:
   mesh_type: mpas                               # Target mesh: mpas
   case_index: 1                                 # Simulation run index
   model: pyflowline                             # Model engine
-  job: hex                                      # Job name
+  job: mpas                                     # Job name
   region: susquehanna                           # Study region
   standalone: true                              # Standalone case execution
   debug: false                                  # Diagnostic logging
 
 resolutions:
-  degree: 5000.0                                # Resolution in degrees/meters
+  degree: 0.05                                  # Resolution in degrees (~5 km)
   meter: 5000.0                                 # High resolution spacing (5 km)
 
 region:

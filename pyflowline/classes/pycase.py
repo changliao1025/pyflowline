@@ -337,6 +337,11 @@ class flowlinecase:
         else:
             self.iFlag_break_by_distance = 0
 
+        if "iFlag_enforce_min_edge_length" in aConfig_in:
+            self.iFlag_enforce_min_edge_length = int(aConfig_in["iFlag_enforce_min_edge_length"])
+        else:
+            self.iFlag_enforce_min_edge_length = 0
+
         if "iFlag_run_dggrid" in aConfig_in:
             self.iFlag_run_dggrid = int(aConfig_in["iFlag_run_dggrid"])
         else:
@@ -380,6 +385,9 @@ class flowlinecase:
         if "dThreshold_break_by_distance" in aConfig_in:
             self.dThreshold_break_by_distance = float(aConfig_in["dThreshold_break_by_distance"])
 
+        if "dThreshold_min_edge_length" in aConfig_in:
+            self.dThreshold_min_edge_length = float(aConfig_in["dThreshold_min_edge_length"])
+
         if "dLongitude_left" in aConfig_in:
             self.dLongitude_left = float(aConfig_in["dLongitude_left"])
 
@@ -406,7 +414,8 @@ class flowlinecase:
 
         if "sFilename_coastline_boundary" in aConfig_in:
             self.sFilename_coastline_boundary = aConfig_in["sFilename_coastline_boundary"]
-            self.iFlag_land_ocean_mask = 1
+            if os.path.isfile(self.sFilename_coastline_boundary):
+                self.iFlag_land_ocean_mask = 1
         else:
             self.iFlag_land_ocean_mask = 0
 
@@ -523,6 +532,14 @@ class flowlinecase:
                             dummy_basin["sWorkspace_output_basin"] = str(
                                 Path(self.sWorkspace_output) / sBasin
                             )
+                        dummy_basin.setdefault(
+                            "iFlag_enforce_min_edge_length",
+                            self.iFlag_enforce_min_edge_length,
+                        )
+                        dummy_basin.setdefault(
+                            "dThreshold_min_edge_length",
+                            self.dThreshold_min_edge_length,
+                        )
                         pBasin = pybasin(dummy_basin)
                         self.aBasin.append(pBasin)
             elif "sFilename_basins" in aConfig_in:
@@ -588,6 +605,14 @@ class flowlinecase:
                             dummy_basin["sWorkspace_output_basin"] = str(
                                 Path(self.sWorkspace_output) / sBasin
                             )
+                        dummy_basin.setdefault(
+                            "iFlag_enforce_min_edge_length",
+                            self.iFlag_enforce_min_edge_length,
+                        )
+                        dummy_basin.setdefault(
+                            "dThreshold_min_edge_length",
+                            self.dThreshold_min_edge_length,
+                        )
                         pBasin = pybasin(dummy_basin)
                         self.aBasin.append(pBasin)
                 else:
@@ -648,6 +673,25 @@ class flowlinecase:
                         self.aConfig_jigsaw = JigsawConfigManager.get_default_config()
                     except Exception:
                         self.aConfig_jigsaw = {}
+
+            if isinstance(self.aConfig_jigsaw, dict):
+                _jigsaw_path_keys = (
+                    "sFilename_river_network_vector",
+                    "sFilename_river_network_raster",
+                    "sFilename_watershed_boundary_vector",
+                    "sFilename_watershed_boundary_raster",
+                    "sFilename_coastline_vector",
+                    "sFilename_coastline_raster",
+                    "sFilename_lake_boundary_vector",
+                    "sFilename_lake_boundary_raster",
+                    "sFilename_dam_vector",
+                    "sFilename_dam_raster",
+                    "sFilename_city_vector",
+                    "sFilename_city_raster",
+                )
+                for _k in _jigsaw_path_keys:
+                    if not self.aConfig_jigsaw.get(_k) and aConfig_in.get(_k):
+                        self.aConfig_jigsaw[_k] = aConfig_in[_k]
 
         # converted geojson files
         self.sFilename_watershed_boundary_geojson = os.path.join(

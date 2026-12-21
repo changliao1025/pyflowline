@@ -86,6 +86,7 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "iFlag_process_coastline": 1,
     "iFlag_fill_hole": 0,
     "iFlag_break_by_distance": 0,
+    "iFlag_enforce_min_edge_length": 0,
     "iFlag_user_provided_binary": 0,
     "iFlag_endorheic_lake": 0,
     "iResolution_index": 10,
@@ -102,6 +103,7 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "dAccumulation_threshold": 100000.0,
     "dThreshold_small_river": 10000.0,
     "dThreshold_break_by_distance": 5000.0,
+    "dThreshold_min_edge_length": 3000.0,
     "sRegion": "susquehanna",
     "sModel": "pyflowline",
     "iCase_index": 1,
@@ -182,10 +184,10 @@ def _parse_config_file(path: Path) -> Any:
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
     ext = path.suffix.lower()
-    if ext == ".json":
+    if ext not in (".yaml", ".yml"):
         raise ValueError(
-            f"JSON configuration files are no longer supported ({path}). "
-            "Please migrate your configuration to YAML (.yaml / .yml)."
+            f"Unsupported configuration file format {ext!r} for {path}. "
+            "Only YAML (.yaml, .yml) files are supported."
         )
 
     if not HAVE_YAML:
@@ -240,13 +242,25 @@ def _clean_for_export(obj: Any) -> Any:
     return obj
 
 
+def _resolve_path_value(value: Any, base_dir: Path) -> str:
+    """Expand env vars / ~ and resolve relative paths against base_dir."""
+    selected = _select_platform_path(value)
+    if not selected:
+        return ""
+    p = Path(os.path.expandvars(selected)).expanduser()
+    if not p.is_absolute():
+        p = base_dir / p
+    return str(p.resolve())
+
+
 def _dump_config_file(data: Any, path: Path) -> None:
     """Dump user-facing configuration data to a YAML file."""
     path = Path(path).expanduser().resolve()
-    if path.suffix.lower() == ".json":
+    ext = path.suffix.lower()
+    if ext not in (".yaml", ".yml"):
         raise ValueError(
-            f"JSON configuration files are no longer supported ({path}). "
-            "Use a .yaml or .yml extension instead."
+            f"Unsupported configuration file format {ext!r} for {path}. "
+            "Only YAML (.yaml, .yml) files are supported."
         )
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -455,6 +469,10 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             native["dThreshold_small_river"] = float(resolutions["small_river"])
         if "break_by_distance" in resolutions and resolutions["break_by_distance"] is not None:
             native["dThreshold_break_by_distance"] = float(resolutions["break_by_distance"])
+        if "min_edge_length" in resolutions and resolutions["min_edge_length"] is not None:
+            native["dThreshold_min_edge_length"] = float(resolutions["min_edge_length"])
+        elif "river_network_km" in resolutions and resolutions["river_network_km"] is not None:
+            native["dThreshold_min_edge_length"] = float(resolutions["river_network_km"]) * 1000.0
 
     # Section 3: region
     region = raw.get("region", {})
@@ -513,6 +531,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "run_dggrid": "iFlag_run_dggrid",
             "fill_hole": "iFlag_fill_hole",
             "break_by_distance": "iFlag_break_by_distance",
+            "enforce_min_edge_length": "iFlag_enforce_min_edge_length",
             "user_provided_binary": "iFlag_user_provided_binary",
             "elevation_profile": "iFlag_elevation_profile",
             "save_elevation": "iFlag_save_elevation",
@@ -539,7 +558,18 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "workspace_project": "sWorkspace_project",
             "workspace_bin": "sWorkspace_bin",
             "mesh_boundary": "sFilename_mesh_boundary",
+            "river_network_vector": "sFilename_river_network_vector",
+            "river_network_raster": "sFilename_river_network_raster",
+            "watershed_boundary_vector": "sFilename_watershed_boundary_vector",
+            "watershed_boundary_raster": "sFilename_watershed_boundary_raster",
+            "coastline_vector": "sFilename_coastline_vector",
+            "coastline_raster": "sFilename_coastline_raster",
             "lake_boundary_vector": "sFilename_lake_boundary_vector",
+            "lake_boundary_raster": "sFilename_lake_boundary_raster",
+            "dam_vector": "sFilename_dam_vector",
+            "dam_raster": "sFilename_dam_raster",
+            "city_vector": "sFilename_city_vector",
+            "city_raster": "sFilename_city_raster",
             "mesh_netcdf": "sFilename_mesh_netcdf",
             "mpas_mesh_netcdf": "sFilename_mpas_mesh_netcdf",
             "jigsaw_mesh_netcdf": "sFilename_jigsaw_mesh_netcdf",
@@ -630,6 +660,24 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
     if not isinstance(raw_dict, dict):
         raise ValueError(f"Configuration in {resolved_path} must be a dictionary / mapping object")
 
+    allowed_top_level = {
+        "workflow",
+        "resolutions",
+        "region",
+        "flags",
+        "paths",
+        "basins",
+        "jigsaw",
+        "preprocessing",
+        "aBasin",
+        "config_file",
+    } | set(DEFAULT_FLOWLINE_CONFIG)
+    unknown_sections = set(raw_dict) - allowed_top_level
+    if unknown_sections:
+        raise ValueError(
+            f"Unknown top-level configuration section(s): " f"{', '.join(sorted(unknown_sections))}"
+        )
+
     raw_dict["config_file"] = resolved_path
 
     # Compile into native dictionary
@@ -649,6 +697,18 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         "sFilename_mpas_mesh_netcdf",
         "sFilename_jigsaw_mesh_netcdf",
         "sFilename_mesh_boundary",
+        "sFilename_river_network_vector",
+        "sFilename_river_network_raster",
+        "sFilename_watershed_boundary_vector",
+        "sFilename_watershed_boundary_raster",
+        "sFilename_coastline_vector",
+        "sFilename_coastline_raster",
+        "sFilename_lake_boundary_vector",
+        "sFilename_lake_boundary_raster",
+        "sFilename_dam_vector",
+        "sFilename_dam_raster",
+        "sFilename_city_vector",
+        "sFilename_city_raster",
         "sFilename_coastline_boundary",
         "sFilename_basins",
         "sFilename_jigsaw_configuration",
@@ -657,10 +717,8 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
 
     for key in path_keys:
         val = config.get(key)
-        if val and isinstance(val, str) and not os.path.isabs(val):
-            # Only resolve if the path doesn't already start with an absolute root
-            resolved_file = (base_dir / val).resolve()
-            config[key] = str(resolved_file)
+        if val and isinstance(val, str):
+            config[key] = _resolve_path_value(val, base_dir)
 
     # If inline basins are present, resolve relative paths inside each basin
     if "aBasin" in config and isinstance(config["aBasin"], list):
@@ -675,8 +733,8 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
             if isinstance(b, dict):
                 for bk in basin_path_keys:
                     b_val = b.get(bk)
-                    if b_val and isinstance(b_val, str) and not os.path.isabs(b_val):
-                        b[bk] = str((base_dir / b_val).resolve())
+                    if b_val and isinstance(b_val, str):
+                        b[bk] = _resolve_path_value(b_val, base_dir)
 
     # If external basins file is referenced and nOutlet wasn't explicitly configured, inspect basin count
     workflow_raw = (
@@ -687,16 +745,18 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         and not workflow_raw.get("outlets")
         and not workflow_raw.get("nOutlet")
     ):
-        try:
-            basin_file = Path(config["sFilename_basins"])
-            if basin_file.is_file():
-                basin_records = BasinConfigManager.load_config(basin_file)
-                if isinstance(basin_records, list) and len(basin_records) > 0:
-                    config["nOutlet"] = len(basin_records)
-                    if len(basin_records) > 1:
-                        config["iFlag_multiple_outlet"] = 1
-        except Exception:
-            pass
+        basin_file = Path(config["sFilename_basins"])
+        if basin_file.suffix.lower() not in (".yaml", ".yml"):
+            raise ValueError(
+                f"Unsupported basin configuration file format {basin_file.suffix!r} for {basin_file}. "
+                "Only YAML (.yaml, .yml) files are supported."
+            )
+        if basin_file.is_file():
+            basin_records = BasinConfigManager.load_config(basin_file)
+            if isinstance(basin_records, list) and len(basin_records) > 0:
+                config["nOutlet"] = len(basin_records)
+                if len(basin_records) > 1:
+                    config["iFlag_multiple_outlet"] = 1
 
     return config
 
@@ -816,6 +876,8 @@ def load_configuration(
     for k, v in kwargs.items():
         if v is not None:
             target_key = alias_map.get(k, k)
+            if target_key not in DEFAULT_FLOWLINE_CONFIG and target_key not in aConfig:
+                raise ValueError(f"Unknown override parameter: {k!r}")
             aConfig[target_key] = v
 
     sWorkspace_output = aConfig.get("sWorkspace_output", "./output")
@@ -1116,15 +1178,20 @@ def create_configuration(
         - Automatic creation of accompanying basin YAML configuration file
     """
     dest_path = Path(filename).expanduser().resolve()
-    if dest_path.suffix.lower() == ".json":
+    ext = dest_path.suffix.lower()
+    if ext not in (".yaml", ".yml"):
         raise ValueError(
-            f"JSON configuration files are no longer supported ({dest_path}). "
-            "Use a .yaml or .yml extension instead."
+            f"Unsupported configuration file format {ext!r} for {dest_path}. "
+            "Only YAML (.yaml, .yml) files are supported."
         )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
     if "use_mesh_dem" in kwargs and "iFlag_use_mesh_dem" not in kwargs:
         kwargs["iFlag_use_mesh_dem"] = int(bool(kwargs.pop("use_mesh_dem")))
+
+    unknown_kwargs = set(kwargs) - set(DEFAULT_FLOWLINE_CONFIG)
+    if unknown_kwargs:
+        raise ValueError(f"Unknown configuration parameter(s): {', '.join(sorted(unknown_kwargs))}")
 
     sFilename_basins = str(dest_path.parent / f"{dest_path.stem}_basins.yaml")
     create_basin_configuration(sFilename_basins, n_outlets)

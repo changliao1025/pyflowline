@@ -404,6 +404,60 @@ paths:
             with self.assertRaises(ValueError):
                 oCase.export_config(tmp_path / "bad_export.json")
 
+    def test_strict_validation_and_env_var_expansion(self):
+        """Test unknown section/kwarg rejection, non-YAML extension rejection, and $VAR expansion."""
+        import os
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+
+            # Unknown top-level section raises ValueError
+            bad_section = tmp_path / "bad_section.yaml"
+            bad_section.write_text("path:\n  workspace_output: ./out\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_workflow_config(bad_section)
+
+            # Non-YAML extensions rejected
+            toml_path = tmp_path / "config.toml"
+            toml_path.write_text("", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_workflow_config(toml_path)
+            with self.assertRaises(ValueError):
+                create_configuration(tmp_path / "bad.txt")
+            with self.assertRaises(ValueError):
+                dump_workflow_config({"sMesh_type": "hexagon"}, tmp_path / "bad.toml")
+
+            # Unknown kwargs rejected in create_configuration and load_configuration
+            with self.assertRaises(ValueError):
+                create_configuration(tmp_path / "good.yaml", bogus_param=123)
+
+            valid_yaml = tmp_path / "valid.yaml"
+            valid_yaml.write_text(
+                "workflow:\n  mesh_type: hexagon\npaths:\n  workspace_output: $TEST_PF_OUT/sub\n",
+                encoding="utf-8",
+            )
+            os.environ["TEST_PF_OUT"] = str(tmp_path / "expanded")
+            try:
+                cfg = load_workflow_config(valid_yaml)
+                self.assertEqual(
+                    cfg["sWorkspace_output"],
+                    str((tmp_path / "expanded" / "sub").resolve()),
+                )
+            finally:
+                os.environ.pop("TEST_PF_OUT", None)
+
+            with self.assertRaises(ValueError):
+                load_configuration(valid_yaml, bogus_override=999)
+
+            # Child .json basins file raises ValueError
+            bad_child = tmp_path / "bad_child.yaml"
+            bad_child.write_text(
+                "workflow:\n  mesh_type: hexagon\npaths:\n  basins: ./basins.json\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_workflow_config(bad_child)
+
     def test_canonical_config_api_and_no_legacy_aliases(self):
         """Verify canonical pyflowline.config API and absence of backward-compatibility aliases."""
         root = project_root()

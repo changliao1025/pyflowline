@@ -22,10 +22,12 @@ def process_flowline(
     iFlag_remove_cycle=0,
     iFlag_remove_small_river=0,
     iFlag_break_by_distance=0,
+    iFlag_enforce_min_edge_length=0,
     iFlag_direction_insensitive=0,
     iFlag_debug=0,
     dThreshold_small_river=10000,
     dThreshold_break_by_distance=5000.0,
+    dThreshold_min_edge_length=3000.0,
 ):
 
     ptimer = pytimer()
@@ -241,6 +243,22 @@ def process_flowline(
         print("Error in stream order definition")
 
     sys.stdout.flush()
+
+    if iFlag_enforce_min_edge_length == 1:
+        try:
+            print("Started enforce minimum edge length")
+            ptimer.start()
+            aFlowline_basin_simplified = pRivergraph.enforce_min_edge_length(
+                dThreshold_min_edge_length, mode="auto"
+            )
+            ptimer.stop()
+            if iFlag_debug == 1:
+                sTime = ptimer.now()
+                sFilename_out = "flowline_enforce_min_edge_length_" + sTime + ".geojson"
+                sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
+                export_flowline_to_vector(aFlowline_basin_simplified, sFilename_out)
+        except Exception as exc:
+            print("Error in enforce minimum edge length:", exc)
 
     if iFlag_break_by_distance == 1:
         try:

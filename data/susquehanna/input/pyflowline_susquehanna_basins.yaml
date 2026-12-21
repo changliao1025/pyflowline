@@ -12,9 +12,9 @@
   accumulation_threshold: 100000.0              # Upstream drainage area threshold
   small_river_threshold: 10000.0                # River reach length threshold for pruning
   flags:
-    dam: 0                                      # Include dam locations (0: disabled, 1: enabled)
-    debug: 1                                    # Diagnostic output flag
-    disconnected: 0                             # Preserve disconnected reaches
+    dam: false                                  # Include dam locations
+    debug: true                                 # Diagnostic output flag
+    disconnected: false                         # Preserve disconnected reaches
   paths:
     dam: ./ICoM_dams.csv                        # Dam points dataset
     flowline_filter: ./flowline.geojson         # Filtered stream network vector

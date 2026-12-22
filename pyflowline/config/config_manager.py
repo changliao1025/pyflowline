@@ -609,7 +609,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     jigsaw = raw.get("jigsaw")
     if isinstance(jigsaw, dict) and jigsaw:
         native["jigsaw"] = jigsaw
-        native["iFlag_run_jigsaw"] = 1
 
     # Section 8: preprocessing (optional coastline / land-ocean mask & river reconciliation)
     preprocessing = raw.get("preprocessing")

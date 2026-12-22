@@ -414,8 +414,16 @@ class flowlinecase:
 
         if "sFilename_coastline_boundary" in aConfig_in:
             self.sFilename_coastline_boundary = aConfig_in["sFilename_coastline_boundary"]
-            if os.path.isfile(self.sFilename_coastline_boundary):
-                self.iFlag_land_ocean_mask = 1
+
+        if (
+            "iFlag_land_ocean_mask" in aConfig_in
+            and aConfig_in["iFlag_land_ocean_mask"] is not None
+        ):
+            self.iFlag_land_ocean_mask = int(bool(aConfig_in["iFlag_land_ocean_mask"]))
+        elif self.sFilename_coastline_boundary and os.path.isfile(
+            self.sFilename_coastline_boundary
+        ):
+            self.iFlag_land_ocean_mask = 1
         else:
             self.iFlag_land_ocean_mask = 0
 
@@ -789,9 +797,7 @@ class flowlinecase:
             self.pyflowline_convert_watershed_boundary_to_vector()
             pass
 
-        if self.iFlag_process_coastline == 1 and (
-            self.iFlag_run_jigsaw == 1 or getattr(self, "iFlag_land_ocean_mask", 0) == 1
-        ):
+        if self.iFlag_process_coastline == 1 and getattr(self, "iFlag_land_ocean_mask", 0) == 1:
             self.preprocess_mesh()
 
         if self.iFlag_mesh_boundary == 1:
@@ -801,12 +807,13 @@ class flowlinecase:
             if self.iFlag_land_ocean_mask == 1:
                 sFilename_raw = self.sFilename_coastline_boundary
                 sFilename_out = self.sFilename_coastline_boundary_geojson
-                # check whether the file exists
-                if os.path.isfile(sFilename_raw):
-                    convert_boundary_to_vector(sFilename_raw, sFilename_out)
-                else:
-                    print("The coastal boundary file does not exist!")
-                pass
+                if sFilename_raw and os.path.abspath(sFilename_raw) != os.path.abspath(
+                    sFilename_out
+                ):
+                    if os.path.isfile(sFilename_raw):
+                        convert_boundary_to_vector(sFilename_raw, sFilename_out)
+                    else:
+                        print("The land ocean mask coastal boundary file does not exist!")
 
         if self.iFlag_run_jigsaw == 1:
             # create dggrid output folder
@@ -929,12 +936,10 @@ class flowlinecase:
                         "The mesh boundary file does not exist, you should update this parameter before running the model!"
                     )
                 else:
-                    if not os.path.isfile(self.sFilename_coastline_boundary):
-                        print(
-                            "The coastal boundary file does not exist, the mesh boundary will be used instead!"
-                        )
-                        self.sFilename_coastline_boundary = self.sFilename_mesh_boundary
-                    pass
+                    if self.iFlag_land_ocean_mask == 1:
+                        if not os.path.isfile(self.sFilename_coastline_boundary):
+                            print("The land ocean mask coastal boundary file does not exist!")
+                            # self.sFilename_coastline_boundary = self.sFilename_mesh_boundary
 
             if sMesh_type == "hexagon":  # hexagon #need spatial reference
                 # check boundary
@@ -1198,7 +1203,8 @@ class flowlinecase:
         if self.iFlag_land_ocean_mask == 1:
             sFilename_raw = self.sFilename_coastline_boundary
             sFilename_out = self.sFilename_coastline_boundary_geojson
-            # check whether the file exists
+            if sFilename_raw and os.path.abspath(sFilename_raw) == os.path.abspath(sFilename_out):
+                return
             if os.path.isfile(sFilename_raw):
                 convert_boundary_to_vector(sFilename_raw, sFilename_out)
             else:
@@ -1217,6 +1223,20 @@ class flowlinecase:
                 aOutlet.append(pBasin.pVertex_outlet)
 
             self.aFlowline_simplified = aFlowline_out
+
+            if (
+                self.iFlag_run_jigsaw == 1
+                and isinstance(getattr(self, "aConfig_jigsaw", None), dict)
+                and self.aConfig_jigsaw.get("iFlag_geom_river_network")
+                and getattr(self, "aBasin", None)
+            ):
+                sFilename_simplified = self.aBasin[0].sFilename_flowline_simplified
+                if sFilename_simplified and os.path.isfile(sFilename_simplified):
+                    print(
+                        "Updating JIGSAW river network to simplified flowline:",
+                        sFilename_simplified,
+                    )
+                    self.aConfig_jigsaw["sFilename_river_network_vector"] = sFilename_simplified
 
         return aFlowline_out
 

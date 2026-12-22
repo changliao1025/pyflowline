@@ -52,6 +52,33 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
         )
         self.assertEqual(disabled_compiled["iFlag_process_coastline"], 0)
 
+    def test_compile_workflow_only_runs_jigsaw_when_flag_true(self):
+        with_section_only = compile_workflow(
+            {
+                "workflow": {"model": "pyflowline", "mesh_type": "mpas"},
+                "jigsaw": {"dResolution_land": 45.0},
+            }
+        )
+        self.assertEqual(with_section_only["iFlag_run_jigsaw"], 0)
+
+        with_flag_false = compile_workflow(
+            {
+                "workflow": {"model": "pyflowline", "mesh_type": "mpas"},
+                "flags": {"run_jigsaw": False},
+                "jigsaw": {"dResolution_land": 45.0},
+            }
+        )
+        self.assertEqual(with_flag_false["iFlag_run_jigsaw"], 0)
+
+        with_flag_true = compile_workflow(
+            {
+                "workflow": {"model": "pyflowline", "mesh_type": "mpas"},
+                "flags": {"run_jigsaw": True},
+                "jigsaw": {"dResolution_land": 45.0},
+            }
+        )
+        self.assertEqual(with_flag_true["iFlag_run_jigsaw"], 1)
+
     def test_preprocess_mesh_updates_coastline_and_jigsaw(self):
         from pyflowline.classes.pycase import flowlinecase
 

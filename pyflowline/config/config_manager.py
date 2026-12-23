@@ -8,6 +8,8 @@ import platform
 from pathlib import Path
 from typing import Any
 
+from pyearthmesh.config.config_manager import DEFAULT_MESH_CONFIG
+
 try:
     import yaml
 
@@ -67,37 +69,20 @@ DEFAULT_BASIN_CONFIG: dict[str, Any] = {
 }
 
 DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
-    "iFlag_use_mesh_dem": 0,
-    "iFlag_save_mesh": 1,
+    **DEFAULT_MESH_CONFIG,
     "iFlag_simplification": 1,
-    "iFlag_create_mesh": 1,
     "iFlag_intersect": 1,
     "iFlag_resample_method": 1,
-    "iFlag_global": 0,
     "iFlag_multiple_outlet": 0,
     "iFlag_elevation_profile": 1,
-    "iFlag_rotation": 0,
     "iFlag_stream_burning_topology": 1,
     "iFlag_save_elevation": 1,
     "iFlag_standalone": 1,
     "iFlag_flowline": 1,
-    "iFlag_run_jigsaw": 0,
-    "iFlag_run_dggrid": 0,
-    "iFlag_process_coastline": 1,
-    "iFlag_fill_hole": 0,
     "iFlag_break_by_distance": 0,
     "iFlag_enforce_min_edge_length": 0,
-    "iFlag_user_provided_binary": 0,
     "iFlag_endorheic_lake": 0,
-    "iResolution_index": 10,
-    "sDggrid_type": "ISEA3H",
     "nOutlet": 1,
-    "dResolution_degree": 0.5,
-    "dResolution_meter": 50000.0,
-    "dLongitude_left": -180.0,
-    "dLongitude_right": 180.0,
-    "dLatitude_bot": -90.0,
-    "dLatitude_top": 90.0,
     "dLongitude_outlet_degree": -180.0,
     "dLatitude_outlet_degree": 90.0,
     "dAccumulation_threshold": 100000.0,
@@ -107,11 +92,9 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "sRegion": "susquehanna",
     "sModel": "pyflowline",
     "iCase_index": 1,
-    "sMesh_type": "hexagon",
     "sJob": "pyflowline",
     "sDate": "20220202",
     "flowline_info": "flowline_info.json",
-    "sFilename_mesh_info": "mesh_info.json",
     "sFilename_elevation": "elevation.json",
     "sWorkspace_input": "",
     "sWorkspace_output": "./output",
@@ -119,17 +102,8 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "sWorkspace_project": "",
     "sWorkspace_bin": "",
     "sFilename_model_configuration": "",
-    "sFilename_spatial_reference": "",
-    "sFilename_dem": "",
-    "sFilename_mesh_netcdf": "",
-    "sFilename_mpas_mesh_netcdf": "",
-    "sFilename_jigsaw_mesh_netcdf": "",
-    "sFilename_mesh_boundary": "",
     "sFilename_lake_boundary_vector": "",
-    "sFilename_coastline_boundary": "",
     "sFilename_basins": "",
-    "sFilename_jigsaw_configuration": "",
-    "sFilename_dggrid": "",
 }
 
 
@@ -537,7 +511,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "save_elevation": "iFlag_save_elevation",
             "disconnected": "iFlag_disconnected",
             "land_ocean_mask": "iFlag_land_ocean_mask",
-            "process_coastline": "iFlag_process_coastline",
+            "preprocess_coastline": "iFlag_preprocess_coastline",
             "standalone": "iFlag_standalone",
             "mesh_boundary": "iFlag_mesh_boundary",
             "endorheic_lake": "iFlag_endorheic_lake",
@@ -614,18 +588,18 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
     preprocessing = raw.get("preprocessing")
     wf_section = workflow if isinstance(workflow, dict) else {}
     prep_dict = dict(preprocessing) if isinstance(preprocessing, dict) else {}
-    if "process_coastline" in prep_dict and prep_dict["process_coastline"] is not None:
-        native["iFlag_process_coastline"] = int(bool(prep_dict["process_coastline"]))
-    elif "process_coastline" in wf_section and wf_section["process_coastline"] is not None:
-        native["iFlag_process_coastline"] = int(bool(wf_section["process_coastline"]))
+    if "preprocess_coastline" in prep_dict and prep_dict["preprocess_coastline"] is not None:
+        native["iFlag_preprocess_coastline"] = int(bool(prep_dict["preprocess_coastline"]))
+    elif "preprocess_coastline" in wf_section and wf_section["preprocess_coastline"] is not None:
+        native["iFlag_preprocess_coastline"] = int(bool(wf_section["preprocess_coastline"]))
 
-    if prep_dict or native.get("iFlag_process_coastline", 1) == 1:
+    if prep_dict or native.get("iFlag_preprocess_coastline", 1) == 1:
         res_section = resolutions if isinstance(resolutions, dict) else {}
         paths_section = paths if isinstance(paths, dict) else {}
         for res_key in ("ocean_km", "land_km", "coastline_km"):
             if res_key in res_section and res_key not in prep_dict:
                 prep_dict[res_key] = res_section[res_key]
-        for path_key in ("naturalearth_land", "land_vector", "region_geometry"):
+        for path_key in ("naturalearth_land", "region_geometry"):
             if path_key in paths_section and path_key not in prep_dict:
                 prep_dict[path_key] = _select_platform_path(paths_section[path_key])
         native["aConfig_preprocessing"] = prep_dict

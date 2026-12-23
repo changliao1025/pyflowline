@@ -48,12 +48,11 @@ def plot(self, iFlag_type_in=None, iFlag_title_in=None, sVariable_in=None, **kwa
             if self.iMesh_type == 4:
                 sResolution = "Resolution: 3 ~ 10 km"
             else:
-                if self.dResolution_meter > 1000:
-                    sResolution = (
-                        "Resolution: " + f"{int(self.dResolution_meter / 1000):0d}" + " km"
-                    )
+                dResolution_meter = float(self.pMesh_case.config.get("dResolution_meter", 0.0))
+                if dResolution_meter > 1000:
+                    sResolution = "Resolution: " + f"{int(dResolution_meter / 1000):0d}" + " km"
                 else:
-                    sResolution = "Resolution: " + f"{int(self.dResolution_meter):0d}" + " m"
+                    sResolution = "Resolution: " + f"{int(dResolution_meter):0d}" + " m"
 
             aLegend.append(sResolution)
             for pBasin in self.aBasin:

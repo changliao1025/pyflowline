@@ -249,7 +249,7 @@ def process_flowline(
             print("Started enforce minimum edge length")
             ptimer.start()
             aFlowline_basin_simplified = pRivergraph.enforce_min_edge_length(
-                dThreshold_min_edge_length, mode="auto"
+                dThreshold_min_edge_length, mode="all"
             )
             ptimer.stop()
             if iFlag_debug == 1:

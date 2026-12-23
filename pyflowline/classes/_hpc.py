@@ -37,7 +37,7 @@ def _pyflowline_create_hpc_job(self, sSlurm_in=None, hours_in=10):
         + str(self.iResolution_index)
         + ","
         + "dResolution_meter_in="
-        + f"{self.dResolution_meter:0f}"
+        + f"{float(self.pMesh_case.config.get('dResolution_meter', 0.0)):0f}"
         + ","
         + 'sDggrid_type_in="'
         + str(self.sDggrid_type)
@@ -111,7 +111,7 @@ def _pyflowline_create_hpc_job(self, sSlurm_in=None, hours_in=10):
     sLine = "module load gcc/8.1.0" + "\n"
     ofs.write(sLine)
 
-    if self.iFlag_run_dggrid == 1:
+    if self.sMesh_type == "dggrid" or int(self.pMesh_case.config.get("iFlag_run_dggrid", 0)) == 1:
         sLine = "module load gdal/2.3.1" + "\n"
         ofs.write(sLine)
 

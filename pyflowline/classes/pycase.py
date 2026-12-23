@@ -3,36 +3,14 @@ import importlib.util
 import json
 import os
 import platform
-import shutil
-import stat
-import sys
 from json import JSONEncoder
 from pathlib import Path
-from shutil import copy2
 
 import numpy as np
 from osgeo import gdal, ogr, osr
-from pyearth.gis.gdal.gdal_check_file_type import gdal_check_file_type
-from pyearth.gis.gdal.read.raster.gdal_get_raster_spatial_reference import (
-    gdal_get_raster_spatial_reference_wkt,
-)
-from pyearth.gis.gdal.read.raster.gdal_read_raster_file import gdal_read_raster_file
-from pyearth.gis.gdal.read.vector.gdal_get_vector_boundary import gdal_get_vector_boundary
-from pyearth.gis.gdal.read.vector.gdal_get_vector_spatial_reference import (
-    gdal_get_vector_spatial_reference_wkt,
-)
-from pyearth.gis.spatialref.convert_between_degree_and_meter import meter_to_degree
-from pyearth.gis.spatialref.reproject_coordinates import reproject_coordinates
 from pyearth.toolbox.conversion.convert_vector_format import convert_vector_format
-from pyearthmesh.classes.dggrid import pydggrid
-from pyearthmesh.classes.hexagon import pyhexagon
-from pyearthmesh.classes.latlon import pylatlon
-from pyearthmesh.classes.mpas import pympas
-from pyearthmesh.classes.square import pysquare
-from pyearthmesh.classes.tin import pytin
-from pyearthmesh.meshes.structured.dggs.dggrid.create_dggrid_mesh import (
-    dggrid_find_resolution_by_index,
-)
+from pyearthmesh.classes.mesh_case import MeshCase
+from pyearthmesh.utility.conversion.convert_boundary_to_vector import convert_boundary_to_vector
 from pyearthriver.classes.edge import pyedge
 from pyearthriver.classes.flowline import pyflowline
 from pyearthriver.classes.vertex import pyvertex
@@ -42,7 +20,6 @@ from pyflowline.algorithms.intersect.intersect_flowline_with_mesh import get_mes
 from pyflowline.classes._hpc import _pyflowline_create_hpc_job
 from pyflowline.classes.basin import pybasin
 from pyflowline.classes.timer import pytimer
-from pyflowline.formats.convert_boundary_to_vector import convert_boundary_to_vector
 
 iFlag_kml = importlib.util.find_spec("simplekml")
 
@@ -67,17 +44,7 @@ class CaseClassEncoder(JSONEncoder):
             return obj.lEdgeID
         if isinstance(obj, pyflowline):
             return obj.lFlowlineID
-        if isinstance(obj, pyhexagon):
-            return obj.lCellID
-        if isinstance(obj, pysquare):
-            return obj.lCellID
-        if isinstance(obj, pylatlon):
-            return obj.lCellID
-        if isinstance(obj, pympas):
-            return obj.lCellID
-        if isinstance(obj, pydggrid):
-            return obj.lCellID
-        if isinstance(obj, pytin):
+        if hasattr(obj, "lCellID"):
             return obj.lCellID
         if isinstance(obj, pybasin):
             return obj.lBasinID
@@ -136,88 +103,44 @@ class flowlinecase:
             sDate_in (str, optional): The case date. Defaults to None.
             sWorkspace_output_in (str, optional): The output workspace. Defaults to None.
         """
+        # Encapsulated PyEarthMesh case controller (single owner of mesh-only state)
+        self.pMesh_case = MeshCase(aConfig_in)
+
         # Initialize all instance attributes with default values
         self.iCase_index = 0
-        self.sMesh_type = 1
         self.iFlag_standalone = 1
         self.iFlag_flowline = 1
-        self.iFlag_global = 0
-        self.iFlag_antarctic = 0
-        self.iFlag_arctic = 0
         self.iFlag_multiple_outlet = 0
-        self.iFlag_mesh_boundary = 0
-        self.iFlag_land_ocean_mask = 0
-        self.iFlag_run_jigsaw = 0
-        self.iFlag_user_provided_binary = 0
         # self.iFlag_use_shapefile_extent = 1
         self.iFlag_force_watershed_boundary = 0
         self.iFlag_endorheic_lake = 0
         self.sFilename_lake_boundary_vector = ""
-        self.iFlag_use_mesh_dem = 0
-        self.iFlag_save_mesh = 0
         self.iFlag_simplification = 1  # user can turn on/off
         self.iFlag_create_mesh = 1
         self.iFlag_intersect = 1
-        self.iFlag_rotation = 0
         self.iFlag_break_by_distance = 0  # if the distance between two vertice are far,
         self.iFlag_analysis = 0
         self.iFlag_evaluation = 0  # run evaluation or not
-        self.iFlag_fill_hole = 0  # fill holes in the mesh
-        self.iResolution_index = 10
-        self.iFlag_run_dggrid = 0
         self.nOutlet = 1  # by default , there should ne only one ouelet
-        self.dResolution_degree = 0.0
-        self.dResolution_meter = 0.0
         self.dThreshold_small_river = 0.0
         self.dThreshold_break_by_distance = 5000.0
-        self.dLongitude_left = -180
-        self.dLongitude_right = 180
-        self.dLatitude_bot = -90
-        self.dLatitude_top = 90
-        self.dLongitude_mean = 0.0  # the average location of the domain
-        self.dLatitude_mean = 0.0
-        self.dX_lowerleft = 0.0  # these coordinate only used for projection based meshes, and should be set during the parameter check function
-        self.dY_lowerleft = 0.0
-        self.dX_upperleft = 0.0
-        self.dY_upperleft = 0.0
-        self.dX_lowerright = 0.0
-        self.dY_lowerright = 0.0
         self.dElevation_mean = -9999.0
         self.sFilename_model_configuration = ""
         self.sFilename_watershed_boundary = ""
         self.sFilename_watershed_boundary_geojson = ""
-        self.sFilename_mesh_boundary = ""
-        self.sFilename_mesh_boundary_geojson = ""
-        self.sFilename_coastline_boundary = ""
-        self.sFilename_coastline_boundary_geojson = ""
         self.sWorkspace_input = ""
         self.sWorkspace_output = ""
-        self.sWorkspace_jigsaw = ""
-        self.sWorkspace_dggrid = ""
         # self.sWorkspace_output_case = ''
         self.sRegion = ""
         self.sModel = ""
         self.sMesh_type = "hexagon"
-        self.sDggrid_type = "ISEA3H"
         self.sCase = ""
         self.sDate = ""
-        self.sFilename_dggrid = ""
-        self.sFilename_spatial_reference = ""
-        self.sFilename_dem = ""
-        # target mesh desired projection, can be any projection for local simulation
-        self.pProjection_reference = ""
-        # pyflowline internal projection, always wgs84, all data will be re-projected to this projection
-        self.pProjection_model = ""
         self.sFilename_mesh = ""
         self.sFilename_mesh_info = ""
-        self.sFilename_mpas_mesh_netcdf = ""
-        self.sFilename_jigsaw_mesh_netcdf = ""
         self.sFilename_mesh_kml = ""
         self.sFilename_mesh_parquet = ""
         self.sFilename_basins = ""
-        self.sFilename_jigsaw_configuration = ""
-        self.sFilename_dggrid_configuration = ""
-        self.aConfig_jigsaw = None
         self.aBasin = list()
         self.aFlowline_simplified = list()
         self.aFlowline_conceptual = list()
@@ -240,25 +163,11 @@ class flowlinecase:
             # without iFlag_flowline the model is a mesh generator
             self.iFlag_flowline = 1
 
-        if "iFlag_global" in aConfig_in:
-            self.iFlag_global = int(aConfig_in["iFlag_global"])
-
         if "iFlag_analysis" in aConfig_in:
             self.iFlag_analysis = int(aConfig_in["iFlag_analysis"])
 
         if "iFlag_evaluation" in aConfig_in:
             self.iFlag_evaluation = int(aConfig_in["iFlag_evaluation"])
-
-        if "iFlag_antarctic" in aConfig_in:
-            self.iFlag_antarctic = int(aConfig_in["iFlag_antarctic"])
-
-        if "iFlag_arctic" in aConfig_in:
-            self.iFlag_arctic = int(aConfig_in["iFlag_arctic"])
-
-        if "iFlag_mesh_boundary" in aConfig_in:
-            self.iFlag_mesh_boundary = int(aConfig_in["iFlag_mesh_boundary"])
-        else:
-            self.iFlag_mesh_boundary = 0
 
         if "iFlag_simulation" in aConfig_in:
             self.iFlag_simulation = int(aConfig_in["iFlag_simulation"])
@@ -285,8 +194,6 @@ class flowlinecase:
 
         if "iFlag_simplification" in aConfig_in:
             self.iFlag_simplification = int(aConfig_in["iFlag_simplification"])
-            # if simplification is desired, then we must activate flowline flag
-            # it can be turn off only when a previous simplification was done and you dont want to redo it
         else:
             self.iFlag_simplification = 1
         if self.iFlag_simplification == 1:
@@ -298,29 +205,6 @@ class flowlinecase:
             self.iFlag_create_mesh = int(aConfig_in["iFlag_create_mesh"])
         else:
             self.iFlag_create_mesh = 1
-
-        if "iFlag_save_mesh" in aConfig_in:
-            self.iFlag_save_mesh = int(aConfig_in["iFlag_save_mesh"])
-
-        if "iFlag_run_jigsaw" in aConfig_in:
-            self.iFlag_run_jigsaw = int(aConfig_in["iFlag_run_jigsaw"])
-
-        self.iFlag_process_coastline = int(bool(aConfig_in.get("iFlag_process_coastline", 1)))
-        self.aConfig_preprocessing = dict(aConfig_in.get("aConfig_preprocessing") or {})
-
-        if "iFlag_use_mesh_dem" in aConfig_in:
-            self.iFlag_use_mesh_dem = int(aConfig_in["iFlag_use_mesh_dem"])
-
-        # if 'iFlag_use_shapefile_extent' in aConfig_in:
-        #    self.iFlag_use_shapefile_extent = int(aConfig_in['iFlag_use_shapefile_extent'])
-
-        if "iFlag_user_provided_binary" in aConfig_in:
-            self.iFlag_user_provided_binary = int(aConfig_in["iFlag_user_provided_binary"])
-        else:
-            self.iFlag_user_provided_binary = 0
-
-        if "iFlag_rotation" in aConfig_in:
-            self.iFlag_rotation = int(aConfig_in["iFlag_rotation"])
 
         if "iFlag_intersect" in aConfig_in:
             self.iFlag_intersect = int(aConfig_in["iFlag_intersect"])
@@ -342,26 +226,6 @@ class flowlinecase:
         else:
             self.iFlag_enforce_min_edge_length = 0
 
-        if "iFlag_run_dggrid" in aConfig_in:
-            self.iFlag_run_dggrid = int(aConfig_in["iFlag_run_dggrid"])
-        else:
-            self.iFlag_run_dggrid = 0
-
-        if "iFlag_fill_hole" in aConfig_in:
-            self.iFlag_fill_hole = int(aConfig_in["iFlag_fill_hole"])
-        else:
-            self.iFlag_fill_hole = 0
-
-        if "iResolution_index" in aConfig_in:
-            self.iResolution_index = int(aConfig_in["iResolution_index"])
-        else:
-            self.iResolution_index = 10
-
-        if "sDggrid_type" in aConfig_in:
-            self.sDggrid_type = aConfig_in["sDggrid_type"]
-        else:
-            self.sDggrid_type = "ISEA3H"
-
         if "nOutlet" in aConfig_in:
             self.nOutlet = int(aConfig_in["nOutlet"])
 
@@ -376,70 +240,20 @@ class flowlinecase:
         sCase_index = f"{iCase_index:03d}"
         self.iCase_index = iCase_index
 
-        if "dResolution_degree" in aConfig_in:
-            self.dResolution_degree = float(aConfig_in["dResolution_degree"])
-
-        if "dResolution_meter" in aConfig_in:
-            self.dResolution_meter = float(aConfig_in["dResolution_meter"])
-
         if "dThreshold_break_by_distance" in aConfig_in:
             self.dThreshold_break_by_distance = float(aConfig_in["dThreshold_break_by_distance"])
 
         if "dThreshold_min_edge_length" in aConfig_in:
             self.dThreshold_min_edge_length = float(aConfig_in["dThreshold_min_edge_length"])
 
-        if "dLongitude_left" in aConfig_in:
-            self.dLongitude_left = float(aConfig_in["dLongitude_left"])
-
-        if "dLongitude_right" in aConfig_in:
-            self.dLongitude_right = float(aConfig_in["dLongitude_right"])
-
-        if "dLatitude_bot" in aConfig_in:
-            self.dLatitude_bot = float(aConfig_in["dLatitude_bot"])
-
-        if "dLatitude_top" in aConfig_in:
-            self.dLatitude_top = float(aConfig_in["dLatitude_top"])
-
         if "sFilename_model_configuration" in aConfig_in:
             self.sFilename_model_configuration = aConfig_in["sFilename_model_configuration"]
-
-        if "sFilename_mesh_boundary" in aConfig_in:
-            self.sFilename_mesh_boundary = aConfig_in["sFilename_mesh_boundary"]
 
         if (
             "sFilename_lake_boundary_vector" in aConfig_in
             and aConfig_in["sFilename_lake_boundary_vector"]
         ):
             self.sFilename_lake_boundary_vector = aConfig_in["sFilename_lake_boundary_vector"]
-
-        if "sFilename_coastline_boundary" in aConfig_in:
-            self.sFilename_coastline_boundary = aConfig_in["sFilename_coastline_boundary"]
-
-        if (
-            "iFlag_land_ocean_mask" in aConfig_in
-            and aConfig_in["iFlag_land_ocean_mask"] is not None
-        ):
-            self.iFlag_land_ocean_mask = int(bool(aConfig_in["iFlag_land_ocean_mask"]))
-        elif self.sFilename_coastline_boundary and os.path.isfile(
-            self.sFilename_coastline_boundary
-        ):
-            self.iFlag_land_ocean_mask = 1
-        else:
-            self.iFlag_land_ocean_mask = 0
-
-        if "sFilename_spatial_reference" in aConfig_in:
-            self.sFilename_spatial_reference = aConfig_in["sFilename_spatial_reference"]
-
-        if "sFilename_dem" in aConfig_in:
-            self.sFilename_dem = aConfig_in["sFilename_dem"]
-
-        if "sFilename_mpas_mesh_netcdf" in aConfig_in and aConfig_in["sFilename_mpas_mesh_netcdf"]:
-            self.sFilename_mpas_mesh_netcdf = aConfig_in["sFilename_mpas_mesh_netcdf"]
-        elif "sFilename_mesh_netcdf" in aConfig_in and aConfig_in["sFilename_mesh_netcdf"]:
-            self.sFilename_mpas_mesh_netcdf = aConfig_in["sFilename_mesh_netcdf"]
-
-        if "sFilename_jigsaw_mesh_netcdf" in aConfig_in:
-            self.sFilename_jigsaw_mesh_netcdf = aConfig_in["sFilename_jigsaw_mesh_netcdf"]
 
         if "sWorkspace_bin" in aConfig_in:
             self.sWorkspace_bin = aConfig_in["sWorkspace_bin"]
@@ -478,36 +292,10 @@ class flowlinecase:
         else:
             self.sMesh_type = "hexagon"
 
+        from pyearthmesh.meshes.generate_mesh import resolve_mesh_type
+
+        self.iMesh_type, self.sMesh_type = resolve_mesh_type(self.sMesh_type)
         sMesh_type = self.sMesh_type
-        if sMesh_type == "hexagon":  # hexagon
-            self.iMesh_type = 1
-        else:
-            if sMesh_type == "square":  # square
-                self.iMesh_type = 2
-            else:
-                if sMesh_type == "latlon":  # latlon
-                    self.iMesh_type = 3
-                else:
-                    if sMesh_type == "mpas":  # mpas
-                        self.iMesh_type = 4
-                    else:
-                        if sMesh_type == "dggrid":
-                            self.iMesh_type = 5
-                            self.iFlag_run_dggrid = 1
-                        else:
-                            if sMesh_type == "tin":
-                                self.iMesh_type = 6
-                            else:
-                                print("Unsupported mesh type?")
-
-        if self.sMesh_type == "dggrid":
-            self.dResolution_meter = dggrid_find_resolution_by_index(
-                self.sDggrid_type, self.iResolution_index
-            )
-
-        if self.iFlag_run_dggrid == 1:
-            if "sFilename_dggrid" in aConfig_in:
-                self.sFilename_dggrid = aConfig_in["sFilename_dggrid"]
 
         # the model can be run as part of hexwatershed or standalone
         if self.iFlag_standalone == 1:
@@ -632,84 +420,16 @@ class flowlinecase:
             else:
                 pass
 
-        if self.iFlag_run_jigsaw == 1:
-            if aConfig_in.get("sFilename_jigsaw_configuration"):
-                self.sFilename_jigsaw_configuration = aConfig_in["sFilename_jigsaw_configuration"]
-                from pyflowline.config.config_manager import (
-                    JigsawConfigManager,
-                    _resolve_config_path,
-                )
-
-                jigsaw_candidate = self.sFilename_jigsaw_configuration
-                if (
-                    not Path(jigsaw_candidate).is_file()
-                    and hasattr(self, "sFilename_model_configuration")
-                    and self.sFilename_model_configuration
-                ):
-                    rel_candidate = (
-                        Path(self.sFilename_model_configuration).parent / jigsaw_candidate
-                    )
-                    if (
-                        rel_candidate.is_file()
-                        or rel_candidate.with_suffix(".yaml").is_file()
-                        or rel_candidate.with_suffix(".yml").is_file()
-                    ):
-                        jigsaw_candidate = str(rel_candidate)
-                try:
-                    resolved_jigsaw = _resolve_config_path(
-                        jigsaw_candidate,
-                        candidates=("jigsaw.yaml", "jigsaw.yml"),
-                    )
-                    if resolved_jigsaw.is_file():
-                        self.aConfig_jigsaw = JigsawConfigManager.load_config(resolved_jigsaw)
-                except Exception:
-                    if os.path.isfile(self.sFilename_jigsaw_configuration):
-                        self.aConfig_jigsaw = JigsawConfigManager.load_config(
-                            self.sFilename_jigsaw_configuration
-                        )
-            if self.aConfig_jigsaw is None:
-                if "aConfig_jigsaw" in aConfig_in and isinstance(
-                    aConfig_in["aConfig_jigsaw"], dict
-                ):
-                    self.aConfig_jigsaw = aConfig_in["aConfig_jigsaw"]
-                elif "jigsaw" in aConfig_in and isinstance(aConfig_in["jigsaw"], dict):
-                    self.aConfig_jigsaw = aConfig_in["jigsaw"]
-                else:
-                    try:
-                        from pyflowline.config.config_manager import JigsawConfigManager
-
-                        self.aConfig_jigsaw = JigsawConfigManager.get_default_config()
-                    except Exception:
-                        self.aConfig_jigsaw = {}
-
-            if isinstance(self.aConfig_jigsaw, dict):
-                _jigsaw_path_keys = (
-                    "sFilename_river_network_vector",
-                    "sFilename_river_network_raster",
-                    "sFilename_watershed_boundary_vector",
-                    "sFilename_watershed_boundary_raster",
-                    "sFilename_coastline_vector",
-                    "sFilename_coastline_raster",
-                    "sFilename_lake_boundary_vector",
-                    "sFilename_lake_boundary_raster",
-                    "sFilename_dam_vector",
-                    "sFilename_dam_raster",
-                    "sFilename_city_vector",
-                    "sFilename_city_raster",
-                )
-                for _k in _jigsaw_path_keys:
-                    if not self.aConfig_jigsaw.get(_k) and aConfig_in.get(_k):
-                        self.aConfig_jigsaw[_k] = aConfig_in[_k]
+        # Sync derived case paths & settings into pMesh_case
+        self.pMesh_case.config.setdefault("iFlag_standalone", self.iFlag_standalone)
+        self.pMesh_case.config["sWorkspace_output"] = self.sWorkspace_output
+        self.pMesh_case.config["iMesh_type"] = self.iMesh_type
+        self.pMesh_case.config["sMesh_type"] = self.sMesh_type
+        self.pMesh_case._ensure_derived_paths()
 
         # converted geojson files
         self.sFilename_watershed_boundary_geojson = os.path.join(
             str(Path(self.sWorkspace_output)), "watershed_boundary.geojson"
-        )
-        self.sFilename_mesh_boundary_geojson = os.path.join(
-            str(Path(self.sWorkspace_output)), "mesh_boundary.geojson"
-        )
-        self.sFilename_coastline_boundary_geojson = os.path.join(
-            str(Path(self.sWorkspace_output)), "coastline_boundary.geojson"
         )
         # model generated files
         self.sFilename_mesh = os.path.join(
@@ -726,57 +446,6 @@ class flowlinecase:
         self.sFilename_mesh_parquet = os.path.join(
             str(Path(self.sWorkspace_output)), sMesh_type + ".parquet"
         )
-        return
-
-    def pyflowline_set_boundary_based_on_dem(self, sFilename_dem):
-        if os.path.isfile(sFilename_dem):
-            dummy = gdal_read_raster_file(sFilename_dem, metadata_only=True)
-            dPixelWidth = dummy["pixelWidth"]
-            pPixelHeight = dummy["pixelHeight"]
-            dOriginX = dummy["originX"]
-            dOriginY = dummy["originY"]
-            nrow = dummy["nrow"]
-            ncolumn = dummy["ncolumn"]
-            pProjection_dem = dummy["projection"]
-            dX_lowerleft = dOriginX
-            dY_lowerleft = dOriginY + nrow * pPixelHeight
-            dLongitude_left0, dLatitude_bot0 = reproject_coordinates(
-                dX_lowerleft, dY_lowerleft, pProjection_dem, self.pProjection_model
-            )
-            dX_upperright = dOriginX + ncolumn * dPixelWidth
-            dY_upperright = dOriginY
-            dLongitude_right0, dLatitude_top0 = reproject_coordinates(
-                dX_upperright, dY_upperright, pProjection_dem, self.pProjection_model
-            )
-            dX_lowerright = dOriginX + ncolumn * dPixelWidth
-            dY_lowerright = dOriginY + nrow * pPixelHeight
-            dLongitude_right1, dLatitude_bot1 = reproject_coordinates(
-                dX_lowerright, dY_lowerright, pProjection_dem, self.pProjection_model
-            )
-            dX_upperleft = dOriginX
-            dY_upperleft = dOriginY
-            dLongitude_left1, dLatitude_top1 = reproject_coordinates(
-                dX_upperleft, dY_upperleft, pProjection_dem, self.pProjection_model
-            )
-            self.dLatitude_top = np.max([dLatitude_top0, dLatitude_top1])
-            self.dLatitude_bot = np.min([dLatitude_bot0, dLatitude_bot1])
-            self.dLongitude_left = np.min([dLongitude_left0, dLongitude_left1])
-            self.dLongitude_right = np.max([dLongitude_right0, dLongitude_right1])
-            self.dLongitude_mean = 0.5 * (self.dLongitude_left + self.dLongitude_right)
-            self.dLatitude_mean = 0.5 * (self.dLatitude_bot + self.dLatitude_top)
-            self.dX_lowerleft = dX_lowerleft
-            self.dY_lowerleft = dY_lowerleft
-            self.dX_upperleft = dX_upperleft
-            self.dY_upperleft = dY_upperleft
-            self.dX_lowerright = dX_lowerright
-            self.dY_lowerright = dY_lowerright
-            if self.dResolution_meter is not None:  # convert user provide meter to degree
-                self.dResolution_degree = meter_to_degree(
-                    self.dResolution_meter, self.dLatitude_mean
-                )
-        else:
-            print("The DEM file does not exist!")
-
         return
 
     def pyflowline_setup(self):
@@ -797,323 +466,13 @@ class flowlinecase:
             self.pyflowline_convert_watershed_boundary_to_vector()
             pass
 
-        if self.iFlag_process_coastline == 1 and getattr(self, "iFlag_land_ocean_mask", 0) == 1:
-            self.preprocess_mesh()
-
-        if self.iFlag_mesh_boundary == 1:
-            self.pyflowline_convert_mesh_boundary_to_vector()
-            pass
-        else:
-            if self.iFlag_land_ocean_mask == 1:
-                sFilename_raw = self.sFilename_coastline_boundary
-                sFilename_out = self.sFilename_coastline_boundary_geojson
-                if sFilename_raw and os.path.abspath(sFilename_raw) != os.path.abspath(
-                    sFilename_out
-                ):
-                    if os.path.isfile(sFilename_raw):
-                        convert_boundary_to_vector(sFilename_raw, sFilename_out)
-                    else:
-                        print("The land ocean mask coastal boundary file does not exist!")
-
-        if self.iFlag_run_jigsaw == 1:
-            # create dggrid output folder
-            if self.iFlag_standalone == 1:
-                sWorkspace_output = os.path.join(self.sWorkspace_output, "jigsaw")
-            else:
-                sWorkspace_output = os.path.join(self.sWorkspace_output, "..", "jigsaw")
-                sWorkspace_output = os.path.abspath(sWorkspace_output)
-
-            # check if the folder exists
-            # if os.path.exists(sWorkspace_output):
-            #    #delete the folder
-            #    shutil.rmtree(sWorkspace_output)
-
-            Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
-            self.sWorkspace_jigsaw = sWorkspace_output
-            # then copy the binary file to the folder
-            # copy execulate
-            if (
-                self.iFlag_user_provided_binary == 1
-                and hasattr(self, "sFilename_jigsaw_bin")
-                and self.sFilename_jigsaw_bin
-                and os.path.isfile(self.sFilename_jigsaw_bin)
-            ):
-                sFilename_new = os.path.join(sWorkspace_output, "jigsaw")
-                copy2(self.sFilename_jigsaw_bin, sFilename_new)
-                os.chmod(sFilename_new, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
-                os.environ["PATH"] = sWorkspace_output + os.pathsep + os.environ["PATH"]
-            else:
-                if system == "Windows":
-                    print("Windows system is not supported for jigsaw mesh generation!")
-                    exit()
-                else:
-                    sFilename_executable = "jigsaw"
-                # search for system wide binary in the system path
-                iFlag_found_binary = 0
-                search_paths = list(os.environ["PATH"].split(os.pathsep))
-                sys_bin = os.path.join(sys.prefix, "bin")
-                if sys_bin not in search_paths:
-                    search_paths.append(sys_bin)
-                for folder in search_paths:
-                    sFilename_jigsaw_bin = os.path.join(folder, sFilename_executable)
-                    if os.path.isfile(sFilename_jigsaw_bin):
-                        print("Found binary at:", sFilename_jigsaw_bin)
-                        iFlag_found_binary = 1
-                        break
-                else:
-                    print("Binary not found in system path.")
-                if iFlag_found_binary == 1:
-                    sFilename_new = os.path.join(sWorkspace_output, "jigsaw")
-                    copy2(sFilename_jigsaw_bin, sFilename_new)
-                    os.chmod(sFilename_new, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
-                    os.environ["PATH"] = sWorkspace_output + os.pathsep + os.environ.get("PATH", "")
-                else:
-                    print("Binary not found.")
-                    return
-            pass
-        if self.iFlag_run_dggrid == 1:
-            # create dggrid output folder
-            if self.iFlag_standalone == 1:
-                sWorkspace_output = os.path.join(self.sWorkspace_output, "dggrid")
-            else:
-                sWorkspace_output = os.path.join(self.sWorkspace_output, "..", "dggrid")
-                sWorkspace_output = os.path.abspath(sWorkspace_output)
-
-            if os.path.exists(sWorkspace_output):
-                # delete the folder
-                shutil.rmtree(sWorkspace_output)
-
-            Path(sWorkspace_output).mkdir(parents=True, exist_ok=True)
-            self.sWorkspace_dggrid = sWorkspace_output
-            # then copy the binary file to the folder
-            # copy execulate
-            if self.iFlag_user_provided_binary == 1:
-                sFilename_new = os.path.join(sWorkspace_output, "dggrid")
-                copy2(self.sFilename_dggrid, sFilename_new)
-                os.chmod(sFilename_new, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
-                pass
-            else:
-                if system == "Windows":
-                    sFilename_executable = "dggrid.exe"
-                else:
-                    sFilename_executable = "dggrid"
-                # search for system wide binary in the system path
-                iFlag_found_binary = 0
-                for folder in os.environ["PATH"].split(os.pathsep):
-                    sFilename_dggrid_bin = os.path.join(folder, sFilename_executable)
-                    if os.path.isfile(sFilename_dggrid_bin):
-                        print("Found binary at:", sFilename_dggrid_bin)
-                        iFlag_found_binary = 1
-                        break
-                else:
-                    print("Binary not found in system path.")
-                if iFlag_found_binary == 1:
-                    sFilename_new = os.path.join(sWorkspace_output, "dggrid")
-                    copy2(sFilename_dggrid_bin, sFilename_new)
-                    os.chmod(sFilename_new, stat.S_IREAD | stat.S_IWRITE | stat.S_IXUSR)
-                else:
-                    print("Binary not found in system path.")
-                    return
+        self.pMesh_case.setup(river_network_vector=self._collect_river_vectors() or None)
 
         return
 
     def pyflowline_check_parameters(self):
-        # this function check the user input
-        pSpatial_reference_model = osr.SpatialReference()
-        pSpatial_reference_model.ImportFromEPSG(4326)
-        self.pProjection_model = pSpatial_reference_model.ExportToWkt()
-        sMesh_type = self.sMesh_type
-        if self.iFlag_global == 1:  # a global mesh does not require boundary
-            # other requirements maybe needed
-            pass
-        else:
-            if self.iFlag_antarctic == 1 and self.iFlag_arctic == 1:
-                print("Both antarctic and arctic flags are on, please check the parameters!")
-
-            if self.iFlag_mesh_boundary == 1:
-                if not os.path.isfile(self.sFilename_mesh_boundary):
-                    print(
-                        "The mesh boundary file does not exist, you should update this parameter before running the model!"
-                    )
-                else:
-                    if self.iFlag_land_ocean_mask == 1:
-                        if not os.path.isfile(self.sFilename_coastline_boundary):
-                            print("The land ocean mask coastal boundary file does not exist!")
-                            # self.sFilename_coastline_boundary = self.sFilename_mesh_boundary
-
-            if sMesh_type == "hexagon":  # hexagon #need spatial reference
-                # check boundary
-                if self.iFlag_mesh_boundary == 1:
-                    # still need spatial reference, no
-                    if os.path.isfile(self.sFilename_spatial_reference):
-                        # check vector or raster
-                        if gdal_check_file_type(self.sFilename_spatial_reference) == "raster":
-                            self.pProjection_reference = gdal_get_raster_spatial_reference_wkt(
-                                self.sFilename_spatial_reference
-                            )
-                        else:
-                            if gdal_check_file_type(self.sFilename_spatial_reference) == "vector":
-                                self.pProjection_reference = gdal_get_vector_spatial_reference_wkt(
-                                    self.sFilename_spatial_reference
-                                )
-                    else:
-                        if os.path.isfile(self.sFilename_dem):
-                            self.pProjection_reference = gdal_get_raster_spatial_reference_wkt(
-                                self.sFilename_dem
-                            )
-                        else:
-                            # use utm in this case, will depeends on longitude
-                            pass
-                else:
-                    # check DEM or spatial reference file
-                    if os.path.isfile(self.sFilename_dem):
-                        # get extent
-                        self.pyflowline_set_boundary_based_on_dem(self.sFilename_dem)
-
-                    else:
-                        # use user provided extent
-                        # get the spatial reference file
-                        if os.path.isfile(self.sFilename_spatial_reference):
-                            # check vector or raster
-                            if gdal_check_file_type(self.sFilename_spatial_reference) == "raster":
-                                self.pProjection_reference = gdal_get_raster_spatial_reference_wkt(
-                                    self.sFilename_spatial_reference
-                                )
-                            else:
-                                if (
-                                    gdal_check_file_type(self.sFilename_spatial_reference)
-                                    == "vector"
-                                ):
-                                    self.pProjection_reference = (
-                                        gdal_get_vector_spatial_reference_wkt(
-                                            self.sFilename_spatial_reference
-                                        )
-                                    )
-                        else:
-                            print(
-                                "No spatial reference information can be defined because there is no DEM or spatial reference file!"
-                            )
-
-            else:
-                if sMesh_type == "square":  # square #need spatial reference
-                    if self.iFlag_mesh_boundary == 1:
-                        # still need spatial reference, no
-                        if os.path.isfile(self.sFilename_spatial_reference):
-                            # check vector or raster
-                            if gdal_check_file_type(self.sFilename_spatial_reference) == "raster":
-                                self.pProjection_reference = gdal_get_raster_spatial_reference_wkt(
-                                    self.sFilename_spatial_reference
-                                )
-                            else:
-                                if (
-                                    gdal_check_file_type(self.sFilename_spatial_reference)
-                                    == "vector"
-                                ):
-                                    self.pProjection_reference = (
-                                        gdal_get_vector_spatial_reference_wkt(
-                                            self.sFilename_spatial_reference
-                                        )
-                                    )
-                        else:
-                            if os.path.isfile(self.sFilename_dem):
-                                self.pProjection_reference = gdal_get_raster_spatial_reference_wkt(
-                                    self.sFilename_dem
-                                )
-                            else:
-                                # use utm in this case, will depeends on longitude
-                                pass
-                    else:
-                        # check DEM or spatial reference file
-                        if os.path.isfile(self.sFilename_dem):
-                            # get extent
-                            self.pyflowline_set_boundary_based_on_dem(self.sFilename_dem)
-
-                        else:
-                            # use user provided extent
-                            # get the spatial reference file
-                            if os.path.isfile(self.sFilename_spatial_reference):
-                                # check vector or raster
-                                if (
-                                    gdal_check_file_type(self.sFilename_spatial_reference)
-                                    == "raster"
-                                ):
-                                    self.pProjection_reference = (
-                                        gdal_get_raster_spatial_reference_wkt(
-                                            self.sFilename_spatial_reference
-                                        )
-                                    )
-                                else:
-                                    if (
-                                        gdal_check_file_type(self.sFilename_spatial_reference)
-                                        == "vector"
-                                    ):
-                                        self.pProjection_reference = (
-                                            gdal_get_vector_spatial_reference_wkt(
-                                                self.sFilename_spatial_reference
-                                            )
-                                        )
-                            else:
-                                print(
-                                    "No spatial reference information can be defined because there is no DEM or spatial reference file!"
-                                )
-
-                else:
-                    if sMesh_type == "latlon":  # latlon #do not need spatial reference
-                        if self.iFlag_mesh_boundary == 1:
-                            pass
-                        else:
-                            if os.path.isfile(self.sFilename_dem):
-                                self.pyflowline_set_boundary_based_on_dem(self.sFilename_dem)
-                            else:
-                                # use user provided extent
-                                pass
-                    else:
-                        if sMesh_type == "mpas":  # mpas #do not need spatial reference
-                            if self.iFlag_run_jigsaw == 1:
-                                # if the mesh is generated by jigsaw, then we do not need to check the mesh file
-                                # but do we need the boundary file? yes
-                                pass
-                            else:
-                                if not os.path.isfile(self.sFilename_mpas_mesh_netcdf):
-                                    print("The MPAS mesh file does not exist!")
-
-                            if self.iFlag_mesh_boundary == 1:
-                                pass
-                            else:
-                                if os.path.isfile(self.sFilename_dem):
-                                    self.pyflowline_set_boundary_based_on_dem(self.sFilename_dem)
-
-                        else:
-                            if sMesh_type == "dggrid":  # do not need spatial reference
-                                self.dResolution_meter = dggrid_find_resolution_by_index(
-                                    self.sDggrid_type, self.iResolution_index
-                                )
-                                if self.iFlag_user_provided_binary == 1:
-                                    if not os.path.isfile(self.sFilename_dggrid):
-                                        print(
-                                            "The dggrid binary file does not exist, you need to update this parameter before running the model!"
-                                        )
-                                    pass
-                                if self.iFlag_mesh_boundary == 1:
-                                    pass
-                                else:
-                                    if os.path.isfile(self.sFilename_dem):
-                                        self.pyflowline_set_boundary_based_on_dem(
-                                            self.sFilename_dem
-                                        )
-                            else:
-                                if sMesh_type == "tin":  # need spatial reference
-                                    if self.iFlag_mesh_boundary == 1:
-                                        pass
-                                    else:
-                                        if os.path.isfile(self.sFilename_dem):
-                                            self.pyflowline_set_boundary_based_on_dem(
-                                                self.sFilename_dem
-                                            )
-                                        pass
-                                else:
-                                    print("Unsupported mesh type?")
-
+        # Delegate parameter checking (including projection/DEM/coastline) to MeshCase
+        self.pMesh_case.check_parameters(strict=False)
         return
 
     def pyflowline_change_model_parameter(self, sVariable_in, dValue, iFlag_basin_in=None):
@@ -1184,33 +543,6 @@ class flowlinecase:
 
         return
 
-    def pyflowline_convert_mesh_boundary_to_vector(self):
-        sFilename_raw = self.sFilename_mesh_boundary
-        sFilename_out = self.sFilename_mesh_boundary_geojson
-        # check whether the file exists
-        if os.path.isfile(sFilename_raw):
-            convert_boundary_to_vector(sFilename_raw, sFilename_out, iFlag_largest_polygon_in=1)
-        else:
-            print("The mesh boundary file does not exist!")
-            return
-
-        # get mean location
-        pBoundary_wkt, aExtent = gdal_get_vector_boundary(self.sFilename_mesh_boundary_geojson)
-        self.dLongitude_mean = 0.5 * (aExtent[0] + aExtent[2])
-        self.dLatitude_mean = 0.5 * (aExtent[1] + aExtent[3])
-
-        # now do the coastal boundary
-        if self.iFlag_land_ocean_mask == 1:
-            sFilename_raw = self.sFilename_coastline_boundary
-            sFilename_out = self.sFilename_coastline_boundary_geojson
-            if sFilename_raw and os.path.abspath(sFilename_raw) == os.path.abspath(sFilename_out):
-                return
-            if os.path.isfile(sFilename_raw):
-                convert_boundary_to_vector(sFilename_raw, sFilename_out)
-            else:
-                print("The coastal boundary file does not exist!")
-        return
-
     def pyflowline_flowline_simplification(self):
         aFlowline_out = list()  # store all the flowline
         # export the outlet into a single file
@@ -1224,85 +556,28 @@ class flowlinecase:
 
             self.aFlowline_simplified = aFlowline_out
 
-            if (
-                self.iFlag_run_jigsaw == 1
-                and isinstance(getattr(self, "aConfig_jigsaw", None), dict)
-                and self.aConfig_jigsaw.get("iFlag_geom_river_network")
-                and getattr(self, "aBasin", None)
-            ):
-                sFilename_simplified = self.aBasin[0].sFilename_flowline_simplified
-                if sFilename_simplified and os.path.isfile(sFilename_simplified):
-                    print(
-                        "Updating JIGSAW river network to simplified flowline:",
-                        sFilename_simplified,
-                    )
-                    self.aConfig_jigsaw["sFilename_river_network_vector"] = sFilename_simplified
+            if getattr(self, "aBasin", None):
+                self.pMesh_case.update_river_network(self.aBasin[0].sFilename_flowline_simplified)
 
         return aFlowline_out
 
-    def preprocess_mesh(self):
-        """Preprocess coastline/land-ocean mask and reconcile with basin river flowlines."""
-        from pyearthmesh.utility.coastline.preprocess import (
-            preprocess_coastline_and_land_ocean_mask,
-        )
-
-        prep = dict(getattr(self, "aConfig_preprocessing", None) or {})
+    def _collect_river_vectors(self):
+        """Collect existing basin river vector paths for mesh coastline reconciliation."""
         river_vectors = []
-        for candidate in (prep.get("river_network_vector"),):
-            if isinstance(candidate, (list, tuple)):
-                river_vectors.extend(str(p) for p in candidate if p)
-            elif candidate:
-                river_vectors.append(str(candidate))
-
         for basin in getattr(self, "aBasin", None) or []:
             for attr in ("sFilename_flowline_filter", "sFilename_flowline_raw"):
                 val = getattr(basin, attr, None)
                 if val and os.path.exists(val) and val not in river_vectors:
                     river_vectors.append(val)
                     break
+        return river_vectors
 
-        jigsaw_cfg = getattr(self, "aConfig_jigsaw", None)
-        ocean_km = prep.get("ocean_km")
-        if ocean_km is None and isinstance(jigsaw_cfg, dict):
-            ocean_km = jigsaw_cfg.get("dResolution_ocean", 100.0)
-        land_km = prep.get("land_km")
-        if land_km is None and isinstance(jigsaw_cfg, dict):
-            land_km = jigsaw_cfg.get("dResolution_land", 50.0)
-        coastline_km = prep.get("coastline_km")
-        if coastline_km is None and isinstance(jigsaw_cfg, dict):
-            coastline_km = jigsaw_cfg.get("dResolution_coastline")
-
-        result = preprocess_coastline_and_land_ocean_mask(
+    def preprocess_mesh(self):
+        """Preprocess coastline/land-ocean mask and reconcile with basin river flowlines."""
+        return self.pMesh_case.preprocess(
             output_workspace=self.sWorkspace_output,
-            ocean_km=float(ocean_km if ocean_km is not None else 100.0),
-            land_km=float(land_km if land_km is not None else 50.0),
-            coastline_km=float(coastline_km) if coastline_km is not None else None,
-            island_area_multiplier=float(prep.get("island_area_multiplier", 10.0)),
-            naturalearth_resolution=str(prep.get("naturalearth_resolution", "110m")),
-            land_vector_in=(prep.get("naturalearth_land") or prep.get("land_vector") or None),
-            river_network_vector=river_vectors or None,
-            region_geometry=prep.get("region_geometry") or None,
-            remove_internal_rings=bool(prep.get("remove_internal_rings", True)),
-            antarctic=bool(prep.get("antarctic", False)),
-            simplify_coastline=bool(prep.get("simplify_coastline", False)),
-            coastline_tolerance=float(prep.get("coastline_tolerance", 0.001)),
-            reconcile_rivers=bool(prep.get("reconcile_rivers", True)),
-            rasterize=bool(prep.get("rasterize", False)),
-            force=bool(prep.get("force", True)),
+            river_network_vector=self._collect_river_vectors() or None,
         )
-
-        self.sFilename_coastline_boundary = result["coastline_vector"]
-        self.sFilename_coastline_boundary_geojson = result["coastline_vector"]
-        if isinstance(jigsaw_cfg, dict):
-            jigsaw_cfg["sFilename_coastline_vector"] = result["coastline_vector"]
-            jigsaw_cfg["iFlag_geom_coastline"] = True
-            jigsaw_cfg["nrow_space"] = result["nrow_space"]
-            jigsaw_cfg["ncolumn_space"] = result["ncolumn_space"]
-            if result.get("coastline_raster"):
-                jigsaw_cfg["sFilename_coastline_raster"] = result["coastline_raster"]
-                jigsaw_cfg["iFlag_spac_coastline"] = True
-
-        return result
 
     def pyflowline_mesh_generation(self, iFlag_antarctic_in=None, iFlag_arctic_in=None):
         """
@@ -1313,31 +588,19 @@ class flowlinecase:
         """
         print("Start mesh generation.")
 
-        if iFlag_antarctic_in is None:
-            iFlag_antarctic = self.iFlag_antarctic
-        else:
-            iFlag_antarctic = iFlag_antarctic_in
-
-        if iFlag_arctic_in is None:
-            iFlag_arctic = self.iFlag_arctic
-        else:
-            iFlag_arctic = iFlag_arctic_in
-
         if self.iFlag_create_mesh == 1:
-            from pyearthmesh.meshes.generate_mesh import generate_mesh
-
-            self.aCell = generate_mesh(
-                self,
-                iFlag_antarctic_in=iFlag_antarctic,
-                iFlag_arctic_in=iFlag_arctic,
+            self.pMesh_case.config.update(
+                {
+                    "iMesh_type": self.iMesh_type,
+                    "sMesh_type": self.sMesh_type,
+                    "sWorkspace_output": self.sWorkspace_output,
+                    "sFilename_mesh": self.sFilename_mesh,
+                }
             )
-
-            if self.iFlag_run_jigsaw == 1 and self.sMesh_type == "mpas":
-                sWorkspace_jigsaw = getattr(self, "sWorkspace_jigsaw", None)
-                if sWorkspace_jigsaw:
-                    sFilename_invert_mesh = os.path.join(sWorkspace_jigsaw, "out", "invert_mesh.nc")
-                    if os.path.isfile(sFilename_invert_mesh):
-                        self.sFilename_mpas_mesh_netcdf = sFilename_invert_mesh
+            self.aCell = self.pMesh_case.run(
+                iFlag_antarctic_in=iFlag_antarctic_in,
+                iFlag_arctic_in=iFlag_arctic_in,
+            )
 
             # no matter what type of mesh, we will convert it to geoparquet for easy visualization
             if self.sFilename_mesh_parquet and os.path.isfile(self.sFilename_mesh):
@@ -1465,8 +728,8 @@ class flowlinecase:
 
         if self.iFlag_create_mesh:
             self.aCell = self.pyflowline_mesh_generation(
-                iFlag_antarctic_in=self.iFlag_antarctic,
-                iFlag_arctic_in=self.iFlag_arctic,
+                iFlag_antarctic_in=int(bool(self.pMesh_case.config.get("iFlag_antarctic", 0))),
+                iFlag_arctic_in=int(bool(self.pMesh_case.config.get("iFlag_arctic", 0))),
             )
             aCell_out = self.aCell
             pass
@@ -1593,9 +856,7 @@ class flowlinecase:
             pCell.iFlag_lake_boundary = 0
             pCell.lLakeID = -1
 
-        sFilename_lake = self.sFilename_lake_boundary_vector
-        if not sFilename_lake and isinstance(getattr(self, "aConfig_jigsaw", None), dict):
-            sFilename_lake = self.aConfig_jigsaw.get("sFilename_lake_boundary_vector") or ""
+        sFilename_lake = self.sFilename_lake_boundary_vector or self.pMesh_case.lake_boundary_vector
 
         if not sFilename_lake or not os.path.isfile(sFilename_lake):
             print(f"Lake boundary vector file does not exist: {sFilename_lake}")
@@ -1915,4 +1176,3 @@ class flowlinecase:
     change_model_parameter = pyflowline_change_model_parameter
     convert_flowline_to_vector = pyflowline_convert_flowline_to_vector
     convert_watershed_boundary_to_vector = pyflowline_convert_watershed_boundary_to_vector
-    convert_mesh_boundary_to_vector = pyflowline_convert_mesh_boundary_to_vector

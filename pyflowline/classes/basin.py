@@ -6,6 +6,7 @@ from json import JSONEncoder
 from pathlib import Path
 
 import numpy as np
+from pyearthmesh.utility.conversion.convert_boundary_to_vector import convert_boundary_to_vector
 
 # spatial query dispatcher from pyearthriver (Cython-accelerated with fallback)
 from pyearthriver.algorithms.spatial import find_vertex_in_list
@@ -29,7 +30,6 @@ from pyflowline.algorithms.intersect.intersect_flowline_with_mesh import (
 from pyflowline.algorithms.process_flowline import process_flowline
 from pyflowline.algorithms.simplification.remove_returning_flowline import remove_returning_flowline
 from pyflowline.classes.timer import pytimer
-from pyflowline.formats.convert_boundary_to_vector import convert_boundary_to_vector
 from pyflowline.formats.convert_flowline_to_vector import convert_flowline_to_vector
 from pyflowline.formats.export_flowline import export_flowline_to_vector
 from pyflowline.formats.export_vertex import export_vertex_to_vector

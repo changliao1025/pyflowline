@@ -12,7 +12,7 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
             "workflow": {
                 "model": "pyflowline",
                 "mesh_type": "mpas",
-                "process_coastline": True,
+                "preprocess_coastline": True,
             },
             "resolutions": {
                 "ocean_km": 80.0,
@@ -30,7 +30,7 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
             },
         }
         compiled = compile_workflow(spec)
-        self.assertEqual(compiled["iFlag_process_coastline"], 1)
+        self.assertEqual(compiled["iFlag_preprocess_coastline"], 1)
         prep = compiled["aConfig_preprocessing"]
         self.assertEqual(prep["ocean_km"], 80.0)
         self.assertEqual(prep["land_km"], 20.0)
@@ -42,15 +42,15 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
         default_compiled = compile_workflow(
             {"workflow": {"model": "pyflowline", "mesh_type": "mpas"}}
         )
-        self.assertEqual(default_compiled["iFlag_process_coastline"], 1)
+        self.assertEqual(default_compiled["iFlag_preprocess_coastline"], 1)
 
         disabled_compiled = compile_workflow(
             {
                 "workflow": {"model": "pyflowline", "mesh_type": "mpas"},
-                "preprocessing": {"process_coastline": False},
+                "preprocessing": {"preprocess_coastline": False},
             }
         )
-        self.assertEqual(disabled_compiled["iFlag_process_coastline"], 0)
+        self.assertEqual(disabled_compiled["iFlag_preprocess_coastline"], 0)
 
     def test_compile_workflow_only_runs_jigsaw_when_flag_true(self):
         with_section_only = compile_workflow(
@@ -89,11 +89,18 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
             basin_mock = MagicMock()
             basin_mock.sFilename_flowline_filter = str(river_file)
 
+            from pyearthmesh.classes.mesh_case import MeshCase
+
             case = flowlinecase.__new__(flowlinecase)
             case.sWorkspace_output = tmpdir
             case.aBasin = [basin_mock]
-            case.aConfig_jigsaw = {"dResolution_ocean": 100.0, "dResolution_land": 50.0}
-            case.aConfig_preprocessing = {"coastline_km": 10.0}
+            case.pMesh_case = MeshCase(
+                {
+                    "sWorkspace_output": tmpdir,
+                    "aConfig_jigsaw": {"dResolution_ocean": 100.0, "dResolution_land": 50.0},
+                    "aConfig_preprocessing": {"coastline_km": 10.0},
+                }
+            )
 
             expected = {
                 "coastline_vector": str(Path(tmpdir) / "coast.geojson"),
@@ -113,12 +120,14 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
             self.assertEqual(kwargs["river_network_vector"], [str(river_file)])
             self.assertFalse(kwargs["rasterize"])
             self.assertEqual(result, expected)
-            self.assertEqual(case.sFilename_coastline_boundary, expected["coastline_vector"])
             self.assertEqual(
-                case.aConfig_jigsaw["sFilename_coastline_vector"], expected["coastline_vector"]
+                case.pMesh_case.config["sFilename_coastline_boundary"],
+                expected["coastline_vector"],
             )
-            self.assertTrue(case.aConfig_jigsaw["iFlag_geom_coastline"])
-            self.assertNotIn("sFilename_coastline_raster", case.aConfig_jigsaw)
+            jigsaw_cfg = case.pMesh_case.config["aConfig_jigsaw"]
+            self.assertEqual(jigsaw_cfg["sFilename_coastline_vector"], expected["coastline_vector"])
+            self.assertTrue(jigsaw_cfg["iFlag_geom_coastline"])
+            self.assertNotIn("sFilename_coastline_raster", jigsaw_cfg)
 
 
 if __name__ == "__main__":

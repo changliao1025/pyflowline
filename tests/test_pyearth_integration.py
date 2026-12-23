@@ -12,9 +12,11 @@ from pyearthmesh.classes.latlon import pylatlon
 from pyearthmesh.classes.link import pycelllink
 from pyearthmesh.classes.mpas import pympas
 from pyearthmesh.classes.square import pysquare
+from pyearthmesh.meshes.preprocess_boundaries import set_boundary_based_on_dem
 from pyearthmesh.meshes.structured.hexagon.create_hexagon_mesh import create_hexagon_mesh
 from pyearthmesh.meshes.structured.latlon.create_latlon_mesh import create_latlon_mesh
 from pyearthmesh.meshes.structured.square.create_square_mesh import create_square_mesh
+from pyearthmesh.utility.conversion.convert_boundary_to_vector import convert_boundary_to_vector
 from pyearthriver.classes.edge import pyedge
 from pyearthriver.classes.flowline import pyflowline
 from pyearthriver.classes.rivergraph import pyrivergraph
@@ -23,7 +25,6 @@ from pyearthriver.formats.load_flowline import read_flowlines_from_vector
 
 from pyflowline.classes.pycase import flowlinecase
 from pyflowline.formats.convert_attributes import convert_gcs_attributes_to_cell
-from pyflowline.formats.convert_boundary_to_vector import convert_boundary_to_vector
 from pyflowline.formats.convert_coordinates import convert_gcs_coordinates_to_cell
 from pyflowline.formats.convert_flowline_to_vector import convert_flowline_to_vector
 from pyflowline.formats.export_flowline import export_flowline_to_vector
@@ -325,23 +326,12 @@ class TestPyEarthIntegration(unittest.TestCase):
             ds.FlushCache()
             ds = None
 
-            case = flowlinecase(
-                {
-                    "sModel": "pyflowline",
-                    "sDate": "20260101",
-                    "iFlag_simplification": 0,
-                    "sFilename_dem": dem_path,
-                    "sWorkspace_output": tmpdir,
-                },
-                iFlag_create_directory_in=0,
-            )
-            case.pProjection_model = srs.ExportToWkt()
-            case.pyflowline_set_boundary_based_on_dem(dem_path)
-
-            self.assertAlmostEqual(case.dLongitude_left, -77.0, places=5)
-            self.assertAlmostEqual(case.dLongitude_right, -76.0, places=5)
-            self.assertAlmostEqual(case.dLatitude_bot, 39.0, places=5)
-            self.assertAlmostEqual(case.dLatitude_top, 41.0, places=5)
+            boundary = set_boundary_based_on_dem(dem_path, srs.ExportToWkt())
+            self.assertIsNotNone(boundary)
+            self.assertAlmostEqual(boundary["dLongitude_left"], -77.0, places=5)
+            self.assertAlmostEqual(boundary["dLongitude_right"], -76.0, places=5)
+            self.assertAlmostEqual(boundary["dLatitude_bot"], 39.0, places=5)
+            self.assertAlmostEqual(boundary["dLatitude_top"], 41.0, places=5)
 
 
 if __name__ == "__main__":

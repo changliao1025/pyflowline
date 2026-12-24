@@ -83,6 +83,7 @@ class flowlinecase:
         plot = plot
 
     _pyflowline_create_hpc_job = _pyflowline_create_hpc_job
+    _effective_config: dict | None = None
 
     def __init__(
         self,
@@ -1086,6 +1087,7 @@ class flowlinecase:
             "aCellID_outlet",
             "aCell",
             "pRTree_mesh",
+            "_effective_config",
         ]
 
         obj = self.__dict__.copy()
@@ -1138,6 +1140,7 @@ class flowlinecase:
             "aCell",
             "pRTree_mesh",
             "config_file",
+            "_effective_config",
         ]
         obj = self.__dict__.copy()
         for sKey in aSkip:

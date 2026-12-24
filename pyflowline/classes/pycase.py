@@ -455,6 +455,11 @@ class flowlinecase:
         self.sFilename_mesh_parquet = os.path.join(
             str(Path(self.sWorkspace_output)), sMesh_type + ".parquet"
         )
+        self._effective_config = dict(aConfig_in)
+        if getattr(self, "pMesh_case", None) is not None and isinstance(
+            getattr(self.pMesh_case, "config", None), dict
+        ):
+            self._effective_config["mesh_config"] = dict(self.pMesh_case.config)
         return
 
     def pyflowline_setup(self):
@@ -462,6 +467,15 @@ class flowlinecase:
         Set up the flowlinecase
         """
         self.pyflowline_check_parameters()
+        if self.sWorkspace_output:
+            Path(self.sWorkspace_output).mkdir(parents=True, exist_ok=True)
+            effective_cfg = getattr(self, "_effective_config", None)
+            if isinstance(effective_cfg, dict):
+                from pyflowline.config.config_manager import dump_workflow_config
+
+                dump_workflow_config(
+                    effective_cfg, Path(self.sWorkspace_output) / "effective_config.yaml"
+                )
         system = platform.system()
 
         if self.iFlag_flowline == 1:

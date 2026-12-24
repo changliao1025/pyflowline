@@ -19,9 +19,10 @@ PyFlowline is built around four core design principles:
    - `flowlinecase` holds a single `self.pMesh_case = MeshCase(aConfig_in)` adapter rather than juggling mesh-only attributes (`dLongitude_left/right`, `dX_*/dY_*`, `pProjection_model`, `pProjection_reference`, `sFilename_coastline_boundary`, `aConfig_jigsaw`, `sWorkspace_jigsaw`, `sWorkspace_dggrid`, `dResolution_meter`, etc.).
    - All mesh validation, coastline/boundary preparation, binary setup, and mesh generation go through `self.pMesh_case` (`check_parameters()`, `setup()`, `update_river_network()`, `run()`).
 
-3. **Zero-Alias YAML-Only Configuration**:
-   - User-facing configuration uses `.yaml` / `.yml` exclusively via `pyflowline.config`.
-   - `DEFAULT_FLOWLINE_CONFIG` merges `DEFAULT_MESH_CONFIG` from `pyearthmesh` so mesh defaults have a single source of truth.
+3. **Zero-Alias Compositional YAML-Only Configuration**:
+   - User-facing configuration uses `.yaml` / `.yml` exclusively via `pyflowline.config` (canonical 9-function API).
+   - Supports 3-layer compositional YAML: `pyflowline` YAMLs reference `paths.basins` (per-basin definitions) and `paths.mesh` / `paths.mesh_configuration` (standalone `pyearthmesh` YAML), and can themselves be referenced via `paths.flowline` from `pyhexwatershed`.
+   - `DEFAULT_FLOWLINE_CONFIG` merges `DEFAULT_MESH_CONFIG` from `pyearthmesh`, and `pyflowline` is the single source of truth for `DEFAULT_BASIN_CONFIG` and `pybasin` (including optional watershed fields `dAccumulation_threshold`, `dBreach_threshold`, `iFlag_endorheic`, and `lCellID_outlet` reused by `pyhexwatershed`).
    - Runtime overrides are passed in memory to `load_configuration(path, **kwargs)` rather than mutating config files on disk.
 
 4. **Multi-Basin & Multi-Mesh Topology**:
@@ -34,7 +35,7 @@ PyFlowline is built around four core design principles:
 ```mermaid
 flowchart TD
     subgraph Frontend ["Configuration & Orchestration"]
-        YAML["case.yaml + basins.yaml"]
+        YAML["case.yaml + basins.yaml +\npaths.mesh (pyearthmesh.yaml)"]
         Caller["pyhexwatershed / User Script"]
     end
 
@@ -91,7 +92,7 @@ YAML-only configuration management, compilation, and case factory.
 
 | Module | Key Functions & Constants | Description |
 | :--- | :--- | :--- |
-| [`config_manager.py`](../../pyflowline/config/config_manager.py) | `DEFAULT_BASIN_CONFIG`, `DEFAULT_FLOWLINE_CONFIG`, `BasinConfigManager`, `FlowlineConfigManager`, `JigsawConfigManager`, `create_configuration()`, `load_configuration()`, `create_workflow()`, `load_workflow_config()`, `dump_workflow_config()`, `compile_workflow()`, `package_root()`, `project_root()`, `join_project_path()` | Canonical 9-function configuration API. Merges `DEFAULT_MESH_CONFIG` from `pyearthmesh` and passes compiled dicts into `flowlinecase`. |
+| [`config_manager.py`](../../pyflowline/config/config_manager.py) | `DEFAULT_BASIN_CONFIG`, `DEFAULT_FLOWLINE_CONFIG`, `BasinConfigManager`, `FlowlineConfigManager`, `JigsawConfigManager`, `create_configuration()`, `load_configuration()`, `create_workflow()`, `load_workflow_config()`, `dump_workflow_config()`, `compile_workflow()`, `package_root()`, `project_root()`, `join_project_path()` | Canonical 9-function configuration API. Composes `paths.basins` and `paths.mesh` / `paths.mesh_configuration` (via `pyearthmesh.config.config_manager.load_workflow_config`), merges `DEFAULT_MESH_CONFIG`, owns `DEFAULT_BASIN_CONFIG` (shared with `pyhexwatershed`), and passes compiled dicts into `flowlinecase`. |
 
 ---
 
@@ -172,6 +173,9 @@ Vector/JSON/KML I/O for flowlines, vertices, and intersected meshes:
 ---
 
 ## 5. Related Documentation
+- [PyHexWatershed Architecture Reference](../../../pyhexwatershed/docs/source/architecture.md) — Top-level watershed orchestration and C++ solver boundary.
+- [Unified Compositional YAML Configuration Architecture](../../../pyhexwatershed/docs/source/yaml_configuration_architecture.md) — End-to-end 3-layer YAML schema (`pyhexwatershed` → `pyflowline` → `pyearthmesh`).
 - [PyEarthMesh Architecture Reference](../../../pyearthmesh/docs/source/architecture.md) — Mesh-domain architecture and `MeshCase` details.
+- [PyEarthMesh ConfigManager Architecture](../../../pyearthmesh/docs/source/config_manager_architecture.md) — Mesh workflow config and `BaseMeshConfig` registry.
 - [pyflowline_pyearthmesh_split_design.md](../../plans/pyflowline_pyearthmesh_split_design.md) — Split design doc and migration checklist.
 - [two_tier_compiler_design.md](../../plans/two_tier_compiler_design.md) — Two-tier YAML compiler design.

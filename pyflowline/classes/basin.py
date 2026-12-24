@@ -120,10 +120,12 @@ class pybasin:
 
         self.iFlag_break_by_distance = 0
         self.iFlag_enforce_min_edge_length = 0
+        self.iFlag_endorheic = 0
         self.dLongitude_outlet_degree = -9999.0
         self.dLatitude_outlet_degree = -9999.0
-        self.dAccumulation_threshold = 100000.0
         self.dThreshold_small_river = 10000
+        self.dAccumulation_threshold = 100000.0
+        self.dBreach_threshold = 5.0
         self.dLength_flowline_filtered = 0.0
         self.dLength_flowline_simplified = 0.0
         self.dLength_flowline_conceptual = 0.0
@@ -254,8 +256,12 @@ class pybasin:
 
         if "dAccumulation_threshold" in aConfig_in:
             self.dAccumulation_threshold = float(aConfig_in["dAccumulation_threshold"])
-        else:
-            self.dAccumulation_threshold = 100000.0
+
+        if "dBreach_threshold" in aConfig_in:
+            self.dBreach_threshold = float(aConfig_in["dBreach_threshold"])
+
+        if "iFlag_endorheic" in aConfig_in:
+            self.iFlag_endorheic = int(aConfig_in["iFlag_endorheic"])
 
         if "sFilename_flowline_raw" in aConfig_in:
             self.sFilename_flowline_raw = aConfig_in["sFilename_flowline_raw"]

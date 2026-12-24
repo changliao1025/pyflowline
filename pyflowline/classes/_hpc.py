@@ -30,26 +30,10 @@ def _pyflowline_create_hpc_job(self, sSlurm_in=None, hours_in=10):
     ofs_pyflowline.write(sLine)
     sLine = (
         "oPyflowline = load_configuration(sFilename_configuration_in,"
-        + "iCase_index_in="
-        + str(self.iCase_index)
-        + ","
-        + "iResolution_index_in="
-        + str(self.iResolution_index)
-        + ","
-        + "dResolution_meter_in="
-        + f"{float(self.pMesh_case.config.get('dResolution_meter', 0.0)):0f}"
-        + ","
-        + 'sDggrid_type_in="'
-        + str(self.sDggrid_type)
-        + '",'
-        + 'sDate_in="'
-        + str(self.sDate)
-        + '",'
-        + 'sMesh_type_in="'
-        + str(self.sMesh_type)
-        + '"'
-        + ")"
-        + "\n"
+        + f"iCase_index_in={self.iCase_index},"
+        + f'sDate_in="{self.sDate}",'
+        + f'sMesh_type_in="{self.sMesh_type}"'
+        + ")\n"
     )
     ofs_pyflowline.write(sLine)
 

@@ -104,7 +104,12 @@ class flowlinecase:
             sWorkspace_output_in (str, optional): The output workspace. Defaults to None.
         """
         # Encapsulated PyEarthMesh case controller (single owner of mesh-only state)
-        self.pMesh_case = MeshCase(aConfig_in)
+        mesh_cfg_in = (
+            aConfig_in.get("mesh_config")
+            if isinstance(aConfig_in.get("mesh_config"), dict)
+            else aConfig_in
+        )
+        self.pMesh_case = MeshCase(mesh_cfg_in)
 
         # Initialize all instance attributes with default values
         self.iCase_index = 0
@@ -420,8 +425,12 @@ class flowlinecase:
             else:
                 pass
 
-        # Sync derived case paths & settings into pMesh_case
-        self.pMesh_case.config.setdefault("iFlag_standalone", self.iFlag_standalone)
+        # Override shared runtime settings in pMesh_case when driven by pyflowline
+        self.pMesh_case.config["iFlag_standalone"] = self.iFlag_standalone
+        if getattr(self, "sJob", ""):
+            self.pMesh_case.config["sJob"] = self.sJob
+        if self.sRegion:
+            self.pMesh_case.config["sRegion"] = self.sRegion
         self.pMesh_case.config["sWorkspace_output"] = self.sWorkspace_output
         self.pMesh_case.config["iMesh_type"] = self.iMesh_type
         self.pMesh_case.config["sMesh_type"] = self.sMesh_type

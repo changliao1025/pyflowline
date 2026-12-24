@@ -107,6 +107,35 @@ Similar to how `pyhexwatershed` drives `flowlinecase`, introduce a single concre
   - `run(iFlag_antarctic_in=None, iFlag_arctic_in=None)` — delegates to `generate_mesh(self.config, ...)` and returns `aCell`
 - **`flowlinecase` integration:** replace `self.aConfig_mesh` + direct `pyearthmesh.meshes.*` function imports with a single `self.pMesh_case = MeshCase(aConfig_in)`.
 
+### Phase 6: Standalone `mesh.yaml` Configuration (`paths.mesh` / inline `mesh:`) *(Done)*
+Mirror the existing `paths.basins` / inline `basins:` pattern so `pyflowline` cases can point to a standalone `pyearthmesh` YAML file:
+
+- **Two supported forms in `case.yaml`:**
+  1. `paths.mesh: ./mesh.yaml` (recommended for real runs — reusable standalone with `pyearthmesh` or shared across multiple `pyflowline` cases).
+  2. Inline `mesh:` dict (convenient for small tests/examples).
+- **Resolution & compilation:**
+  - `load_workflow_config()` resolves `sFilename_mesh_configuration` relative to `case.yaml`, checks it is `.yaml`/`.yml`, and loads it via `pyearthmesh.config.config_manager.load_workflow_config(...)` so relative paths inside `mesh.yaml` resolve relative to `mesh.yaml`'s directory.
+  - Compiles using `pyearthmesh.config.config_manager.compile_workflow(...)` for mesh types registered in `pyearthmesh` (`mpas`, `latlon`, `healpix`, `rhealpix`, `isea`), or falls back to `pyflowline`'s `compile_workflow(...)` for other mesh types (`hexagon`, `square`, `dggrid`, `tin`) and flat dicts.
+  - Stores the compiled dict under `config["mesh_config"]` and mirrors `sMesh_type` / `dResolution_meter` onto top-level `config` for `pyflowline` display/HPC helpers.
+- **Shared runtime overrides:** `flowlinecase.__init__` passes `aConfig_in.get("mesh_config") or aConfig_in` to `MeshCase(...)` and always overrides `sWorkspace_output`, `iFlag_standalone`, `iMesh_type`, and `sMesh_type` so mesh outputs stay inside the case directory.
+- **Minimal example:**
+  ```yaml
+  # case.yaml
+  workflow:
+    model: pyflowline
+    case_index: 1
+    date: "20220110"
+    region: susquehanna
+    standalone: true
+  flags:
+    simplification: true
+    intersect: true
+  paths:
+    workspace_output: ../output
+    basins: ./basins.yaml
+    mesh: ./mesh.yaml
+  ```
+
 ---
 
 ## 5. Resolved Decisions

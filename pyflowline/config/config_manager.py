@@ -102,6 +102,7 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "sWorkspace_project": "",
     "sWorkspace_bin": "",
     "sFilename_model_configuration": "",
+    "sFilename_mesh_configuration": "",
     "sFilename_lake_boundary_vector": "",
     "sFilename_basins": "",
 }
@@ -373,6 +374,31 @@ class WorkflowSpec:
         }
 
 
+def _compile_mesh_section(mesh_raw: dict[str, Any]) -> dict[str, Any]:
+    """Compile a standalone PyEarthMesh YAML dict into a flat native mesh config dict."""
+    mesh_type = str(
+        mesh_raw.get("workflow", {}).get("mesh_type")
+        if isinstance(mesh_raw.get("workflow"), dict)
+        else mesh_raw.get("mesh_type") or ""
+    ).lower()
+    if mesh_type:
+        from pyearthmesh.config.config_manager import compile_workflow as compile_mesh_workflow
+        from pyearthmesh.config.config_manager import get_available_workflow_types
+
+        if mesh_type in get_available_workflow_types():
+            compiled = compile_mesh_workflow(mesh_raw)
+            if isinstance(compiled, dict):
+                if "aConfig_jigsaw" not in compiled and isinstance(mesh_raw.get("jigsaw"), dict):
+                    jigsaw_cfg = dict(mesh_raw["jigsaw"])
+                    for k, v in compiled.items():
+                        if k.startswith("dResolution_") and k not in jigsaw_cfg and v is not None:
+                            jigsaw_cfg[k] = v
+                    compiled["aConfig_jigsaw"] = jigsaw_cfg
+                return compiled
+    # Fallback for mesh types not yet registered in pyearthmesh._WORKFLOWS
+    return compile_workflow(mesh_raw)
+
+
 def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str, Any]:
     """Compile Tier 1 workflow specification into backend-native pyflowline configuration.
 
@@ -495,7 +521,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "simplification": "iFlag_simplification",
             "intersect": "iFlag_intersect",
             "flowline": "iFlag_flowline",
-            "use_mesh_dem": "iFlag_use_mesh_dem",
             "rotation": "iFlag_rotation",
             "stream_burning_topology": "iFlag_stream_burning_topology",
             "resample_method": "iFlag_resample_method",
@@ -544,13 +569,15 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "dam_raster": "sFilename_dam_raster",
             "city_vector": "sFilename_city_vector",
             "city_raster": "sFilename_city_raster",
-            "mesh_netcdf": "sFilename_mesh_netcdf",
+            "mesh_netcdf": "sFilename_mpas_mesh_netcdf",
             "mpas_mesh_netcdf": "sFilename_mpas_mesh_netcdf",
             "jigsaw_mesh_netcdf": "sFilename_jigsaw_mesh_netcdf",
             "coastline_boundary": "sFilename_coastline_boundary",
             "spatial_reference": "sFilename_spatial_reference",
-            "dem": "sFilename_dem",
+            "dem": "sFilename_raster",
             "basins": "sFilename_basins",
+            "mesh": "sFilename_mesh_configuration",
+            "mesh_configuration": "sFilename_mesh_configuration",
             "jigsaw_configuration": "sFilename_jigsaw_configuration",
             "dggrid": "sFilename_dggrid",
             "flowline_info": "flowline_info",
@@ -604,6 +631,15 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
                 prep_dict[path_key] = _select_platform_path(paths_section[path_key])
         native["aConfig_preprocessing"] = prep_dict
 
+    # Optional inline mesh specification (standalone PyEarthMesh YAML dict)
+    inline_mesh = raw.get("mesh")
+    if isinstance(inline_mesh, dict) and inline_mesh:
+        native["mesh_config"] = _compile_mesh_section(inline_mesh)
+        if "sMesh_type" in native["mesh_config"] and "mesh_type" not in wf_section:
+            native["sMesh_type"] = str(native["mesh_config"]["sMesh_type"]).lower()
+    elif isinstance(raw.get("mesh_config"), dict):
+        native["mesh_config"] = dict(raw["mesh_config"])
+
     # Date normalization
     if not native.get("sDate"):
         pDate = datetime.datetime.today()
@@ -640,6 +676,8 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         "flags",
         "paths",
         "basins",
+        "mesh",
+        "mesh_config",
         "jigsaw",
         "preprocessing",
         "aBasin",
@@ -665,8 +703,8 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         "sWorkspace_project",
         "sWorkspace_bin",
         "sFilename_spatial_reference",
-        "sFilename_dem",
-        "sFilename_mesh_netcdf",
+        "sFilename_raster",
+        "sFilename_mpas_mesh_netcdf",
         "sFilename_mpas_mesh_netcdf",
         "sFilename_jigsaw_mesh_netcdf",
         "sFilename_mesh_boundary",
@@ -684,6 +722,7 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         "sFilename_city_raster",
         "sFilename_coastline_boundary",
         "sFilename_basins",
+        "sFilename_mesh_configuration",
         "sFilename_jigsaw_configuration",
         "sFilename_dggrid",
     ]
@@ -731,6 +770,34 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
                 if len(basin_records) > 1:
                     config["iFlag_multiple_outlet"] = 1
 
+    # If external standalone mesh YAML is referenced, load & compile it via pyearthmesh
+    if config.get("sFilename_mesh_configuration"):
+        mesh_file = Path(config["sFilename_mesh_configuration"])
+        if mesh_file.suffix.lower() not in (".yaml", ".yml"):
+            raise ValueError(
+                f"Unsupported mesh configuration file format {mesh_file.suffix!r} for {mesh_file}. "
+                "Only YAML (.yaml, .yml) files are supported."
+            )
+        if mesh_file.is_file():
+            from pyearthmesh.config.config_manager import (
+                load_workflow_config as load_mesh_workflow_config,
+            )
+
+            mesh_raw = load_mesh_workflow_config(mesh_file)
+            mesh_compiled = _compile_mesh_section(mesh_raw)
+            config["mesh_config"] = mesh_compiled
+            if "sMesh_type" in mesh_compiled and "mesh_type" not in workflow_raw:
+                config["sMesh_type"] = str(mesh_compiled["sMesh_type"]).lower()
+            res_raw = raw_dict.get("resolutions", {})
+            if (
+                "dResolution_meter" in mesh_compiled
+                and not (isinstance(res_raw, dict) and "meter" in res_raw)
+                and "dResolution_meter" not in raw_dict
+            ):
+                config["dResolution_meter"] = float(mesh_compiled["dResolution_meter"])
+        else:
+            raise FileNotFoundError(f"Mesh configuration file does not exist: {mesh_file}")
+
     return config
 
 
@@ -751,7 +818,6 @@ def load_configuration(
     sFilename_configuration_in: str | Path,
     iFlag_standalone_in: int | None = 1,
     iFlag_create_directory_in: int | None = None,
-    iFlag_use_mesh_dem_in: int | None = None,
     iCase_index_in: int | None = None,
     iResolution_index_in: int | None = None,
     dResolution_degree_in: float | None = None,
@@ -775,7 +841,6 @@ def load_configuration(
         sFilename_configuration_in (str or Path): Path to configuration file or directory
         iFlag_standalone_in (int, optional): Standalone mode flag. Defaults to 1.
         iFlag_create_directory_in (int, optional): Directory creation flag.
-        iFlag_use_mesh_dem_in (int, optional): Use mesh DEM flag.
         iCase_index_in (int, optional): Case index override.
         iResolution_index_in (int, optional): Resolution index override.
         dResolution_degree_in (float, optional): Resolution in degrees override.
@@ -810,9 +875,6 @@ def load_configuration(
     if iFlag_standalone_in is not None:
         aConfig["iFlag_standalone"] = int(iFlag_standalone_in)
 
-    if iFlag_use_mesh_dem_in is not None:
-        aConfig["iFlag_use_mesh_dem"] = int(iFlag_use_mesh_dem_in)
-
     if sMesh_type_in is not None:
         aConfig["sMesh_type"] = str(sMesh_type_in).lower()
 
@@ -834,24 +896,11 @@ def load_configuration(
     if sWorkspace_output_in is not None:
         aConfig["sWorkspace_output"] = str(sWorkspace_output_in)
 
-    alias_map = {
-        "mesh_type": "sMesh_type",
-        "case_index": "iCase_index",
-        "date": "sDate",
-        "resolution_meter": "dResolution_meter",
-        "resolution": "dResolution_meter",
-        "resolution_degree": "dResolution_degree",
-        "workspace_output": "sWorkspace_output",
-        "workspace_input": "sWorkspace_input",
-        "use_mesh_dem": "iFlag_use_mesh_dem",
-        "standalone": "iFlag_standalone",
-    }
     for k, v in kwargs.items():
         if v is not None:
-            target_key = alias_map.get(k, k)
-            if target_key not in DEFAULT_FLOWLINE_CONFIG and target_key not in aConfig:
+            if k not in DEFAULT_FLOWLINE_CONFIG and k not in aConfig:
                 raise ValueError(f"Unknown override parameter: {k!r}")
-            aConfig[target_key] = v
+            aConfig[k] = v
 
     sWorkspace_output = aConfig.get("sWorkspace_output", "./output")
     try:
@@ -1159,9 +1208,6 @@ def create_configuration(
         )
     dest_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if "use_mesh_dem" in kwargs and "iFlag_use_mesh_dem" not in kwargs:
-        kwargs["iFlag_use_mesh_dem"] = int(bool(kwargs.pop("use_mesh_dem")))
-
     unknown_kwargs = set(kwargs) - set(DEFAULT_FLOWLINE_CONFIG)
     if unknown_kwargs:
         raise ValueError(f"Unknown configuration parameter(s): {', '.join(sorted(unknown_kwargs))}")
@@ -1209,17 +1255,16 @@ def create_configuration(
                 "elevation_profile": bool(kwargs.get("iFlag_elevation_profile", 1)),
                 "stream_burning_topology": bool(kwargs.get("iFlag_stream_burning_topology", 1)),
                 "save_elevation": bool(kwargs.get("iFlag_save_elevation", 1)),
-                "use_mesh_dem": bool(kwargs.get("iFlag_use_mesh_dem", 0)),
             },
             "paths": {
                 "workspace_input": ws_in,
                 "workspace_output": ws_out,
-                "dem": str(kwargs.get("sFilename_dem", ws_in + "/dem_ext.tif")),
+                "dem": str(kwargs.get("sFilename_raster", ws_in + "/dem_ext.tif")),
                 "spatial_reference": str(
                     kwargs.get("sFilename_spatial_reference", ws_in + "/boundary_proj.shp")
                 ),
                 "mesh_netcdf": str(
-                    kwargs.get("sFilename_mesh_netcdf", ws_in + "/lnd_cull_mesh.nc")
+                    kwargs.get("sFilename_mpas_mesh_netcdf", ws_in + "/lnd_cull_mesh.nc")
                 ),
                 "basins": sFilename_basins,
             },

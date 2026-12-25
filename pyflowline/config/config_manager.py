@@ -8,8 +8,6 @@ import platform
 from pathlib import Path
 from typing import Any
 
-from pyearthmesh.config.config_manager import DEFAULT_MESH_CONFIG
-
 try:
     import yaml
 
@@ -73,7 +71,6 @@ DEFAULT_BASIN_CONFIG: dict[str, Any] = {
 }
 
 DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
-    **DEFAULT_MESH_CONFIG,
     "iFlag_simplification": 1,
     "iFlag_intersect": 1,
     "iFlag_multiple_outlet": 0,

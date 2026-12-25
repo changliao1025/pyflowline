@@ -435,7 +435,7 @@ class flowlinecase:
         self.pMesh_case.config["sWorkspace_output"] = self.sWorkspace_output
         self.pMesh_case.config["iMesh_type"] = self.iMesh_type
         self.pMesh_case.config["sMesh_type"] = self.sMesh_type
-        self.pMesh_case._ensure_derived_paths()
+        self.pMesh_case._ensure_derived_paths(overwrite=True)
 
         # converted geojson files
         self.sFilename_watershed_boundary_geojson = os.path.join(

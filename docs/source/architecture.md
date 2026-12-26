@@ -61,7 +61,7 @@ flowchart TD
     end
 
     subgraph MeshDomain ["pyearthmesh"]
-        MC["MeshCase (classes/mesh_case.py)"]
+        MC["MeshCase (classes/meshcase.py)"]
         MeshDefaults["DEFAULT_MESH_CONFIG\n(config/config_manager.py)"]
     end
 

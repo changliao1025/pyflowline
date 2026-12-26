@@ -12,7 +12,7 @@ from pyearthmesh.classes.latlon import pylatlon
 from pyearthmesh.classes.link import pycelllink
 from pyearthmesh.classes.mpas import pympas
 from pyearthmesh.classes.square import pysquare
-from pyearthmesh.meshes.preprocess_boundaries import set_boundary_based_on_dem
+from pyearthmesh.meshes.generate_mesh import set_boundary_based_on_dem
 from pyearthmesh.meshes.structured.hexagon.create_hexagon_mesh import create_hexagon_mesh
 from pyearthmesh.meshes.structured.latlon.create_latlon_mesh import create_latlon_mesh
 from pyearthmesh.meshes.structured.square.create_square_mesh import create_square_mesh
@@ -21,7 +21,7 @@ from pyearthriver.classes.edge import pyedge
 from pyearthriver.classes.flowline import pyflowline
 from pyearthriver.classes.rivergraph import pyrivergraph
 from pyearthriver.classes.vertex import pyvertex
-from pyearthriver.formats.load_flowline import read_flowlines_from_vector
+from pyearthriver.formats.load_flowline import read_flowline_from_vector
 
 from pyflowline.classes.pycase import flowlinecase
 from pyflowline.formats.convert_attributes import convert_gcs_attributes_to_cell
@@ -153,7 +153,7 @@ class TestPyEarthIntegration(unittest.TestCase):
                 }
             ],
         }
-        flowlines = read_flowlines_from_vector(geojson_data)
+        flowlines = read_flowline_from_vector(geojson_data)
         self.assertEqual(len(flowlines), 1)
         self.assertEqual(flowlines[0].lFlowlineID, 1)
 

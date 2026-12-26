@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from osgeo import gdal, ogr, osr
 from pyearth.toolbox.conversion.convert_vector_format import convert_vector_format
-from pyearthmesh.classes.mesh_case import MeshCase
+from pyearthmesh.classes.meshcase import MeshCase
 from pyearthmesh.utility.conversion.convert_boundary_to_vector import convert_boundary_to_vector
 from pyearthriver.classes.edge import pyedge
 from pyearthriver.classes.flowline import pyflowline
@@ -48,6 +48,8 @@ class CaseClassEncoder(JSONEncoder):
             return obj.lCellID
         if isinstance(obj, pybasin):
             return obj.lBasinID
+        if isinstance(obj, Path):
+            return str(obj)
 
         return JSONEncoder.default(self, obj)
 
@@ -227,11 +229,6 @@ class flowlinecase:
         else:
             self.iFlag_break_by_distance = 0
 
-        if "iFlag_enforce_min_edge_length" in aConfig_in:
-            self.iFlag_enforce_min_edge_length = int(aConfig_in["iFlag_enforce_min_edge_length"])
-        else:
-            self.iFlag_enforce_min_edge_length = 0
-
         if "nOutlet" in aConfig_in:
             self.nOutlet = int(aConfig_in["nOutlet"])
 
@@ -248,9 +245,6 @@ class flowlinecase:
 
         if "dThreshold_break_by_distance" in aConfig_in:
             self.dThreshold_break_by_distance = float(aConfig_in["dThreshold_break_by_distance"])
-
-        if "dThreshold_min_edge_length" in aConfig_in:
-            self.dThreshold_min_edge_length = float(aConfig_in["dThreshold_min_edge_length"])
 
         if "sFilename_model_configuration" in aConfig_in:
             self.sFilename_model_configuration = aConfig_in["sFilename_model_configuration"]
@@ -334,14 +328,6 @@ class flowlinecase:
                             dummy_basin["sWorkspace_output_basin"] = str(
                                 Path(self.sWorkspace_output) / sBasin
                             )
-                        dummy_basin.setdefault(
-                            "iFlag_enforce_min_edge_length",
-                            self.iFlag_enforce_min_edge_length,
-                        )
-                        dummy_basin.setdefault(
-                            "dThreshold_min_edge_length",
-                            self.dThreshold_min_edge_length,
-                        )
                         pBasin = pybasin(dummy_basin)
                         self.aBasin.append(pBasin)
             elif "sFilename_basins" in aConfig_in:
@@ -407,14 +393,6 @@ class flowlinecase:
                             dummy_basin["sWorkspace_output_basin"] = str(
                                 Path(self.sWorkspace_output) / sBasin
                             )
-                        dummy_basin.setdefault(
-                            "iFlag_enforce_min_edge_length",
-                            self.iFlag_enforce_min_edge_length,
-                        )
-                        dummy_basin.setdefault(
-                            "dThreshold_min_edge_length",
-                            self.dThreshold_min_edge_length,
-                        )
                         pBasin = pybasin(dummy_basin)
                         self.aBasin.append(pBasin)
                 else:
@@ -489,8 +467,6 @@ class flowlinecase:
         if self.iFlag_force_watershed_boundary == 1:
             self.pyflowline_convert_watershed_boundary_to_vector()
             pass
-
-        self.pMesh_case.setup(river_network_vector=self._collect_river_vectors() or None)
 
         return
 
@@ -586,10 +562,14 @@ class flowlinecase:
         return aFlowline_out
 
     def _collect_river_vectors(self):
-        """Collect existing basin river vector paths for mesh coastline reconciliation."""
+        """Collect existing simplified (or filtered/raw) basin river vector paths for pyearthmesh."""
         river_vectors = []
         for basin in getattr(self, "aBasin", None) or []:
-            for attr in ("sFilename_flowline_filter", "sFilename_flowline_raw"):
+            for attr in (
+                "sFilename_flowline_simplified",
+                "sFilename_flowline_filter",
+                "sFilename_flowline_raw",
+            ):
                 val = getattr(basin, attr, None)
                 if val and os.path.exists(val) and val not in river_vectors:
                     river_vectors.append(val)
@@ -597,7 +577,7 @@ class flowlinecase:
         return river_vectors
 
     def preprocess_mesh(self):
-        """Preprocess coastline/land-ocean mask and reconcile with basin river flowlines."""
+        """Delegate mesh feature preprocessing to ``MeshCase`` with simplified river vectors."""
         return self.pMesh_case.preprocess(
             output_workspace=self.sWorkspace_output,
             river_network_vector=self._collect_river_vectors() or None,
@@ -621,6 +601,7 @@ class flowlinecase:
                     "sFilename_mesh": self.sFilename_mesh,
                 }
             )
+            self.pMesh_case.setup(river_network_vector=self._collect_river_vectors() or None)
             self.aCell = self.pMesh_case.run(
                 iFlag_antarctic_in=iFlag_antarctic_in,
                 iFlag_arctic_in=iFlag_arctic_in,
@@ -1087,6 +1068,7 @@ class flowlinecase:
             "aCellID_outlet",
             "aCell",
             "pRTree_mesh",
+            "pMesh_case",
             "_effective_config",
         ]
 
@@ -1139,6 +1121,7 @@ class flowlinecase:
             "aCellID_outlet",
             "aCell",
             "pRTree_mesh",
+            "pMesh_case",
             "config_file",
             "_effective_config",
         ]

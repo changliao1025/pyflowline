@@ -21,9 +21,9 @@ This document tracks the current boundary between `pyflowline` and `pyearthmesh`
 
 ### Already in `pyearthmesh`
 - `convert_boundary_to_vector(...)` in [convert_boundary_to_vector.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/utility/conversion/convert_boundary_to_vector.py) (old `pyflowline/formats/convert_boundary_to_vector.py` and re-export removed)
-- `preprocess_mesh_boundaries(...)` in [preprocess_boundaries.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_boundaries.py) (called at [pycase.py:513](file:///Users/changliao/workspace/python/pyflowline/pyflowline/classes/pycase.py#L513); `pyflowline_convert_mesh_boundary_to_vector` and its alias removed)
-- `set_boundary_based_on_dem(...)` in [preprocess_boundaries.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_boundaries.py) (`pyflowline_set_boundary_based_on_dem` removed from `pycase.py`)
-- `resolve_reference_projection(...)` in [preprocess_boundaries.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_boundaries.py) (`hexagon`/`square` CRS lookup blocks removed from `pycase.py`)
+- `preprocess_mesh_boundaries(...)` in [preprocess_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_mesh.py) (called at [pycase.py:513](file:///Users/changliao/workspace/python/pyflowline/pyflowline/classes/pycase.py#L513); `pyflowline_convert_mesh_boundary_to_vector` and its alias removed)
+- `set_boundary_based_on_dem(...)` in [preprocess_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_mesh.py) (`pyflowline_set_boundary_based_on_dem` removed from `pycase.py`)
+- `resolve_reference_projection(...)` in [preprocess_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_mesh.py) (`hexagon`/`square` CRS lookup blocks removed from `pycase.py`)
 - `setup_mesh_binaries(self.aConfig_mesh)` in [generate_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/generate_mesh.py) (called with `self.aConfig_mesh` dict at [pycase.py:527](file:///Users/changliao/workspace/python/pyflowline/pyflowline/classes/pycase.py#L527))
 - `check_mesh_parameters(self.aConfig_mesh, strict=False)` in [generate_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/generate_mesh.py#L280) (includes non-global `hexagon`/`square` CRS lookup, `dggrid` user binary check, and DEM boundary fallback; `pyflowline_check_parameters` at [pycase.py:531](file:///Users/changliao/workspace/python/pyflowline/pyflowline/classes/pycase.py#L531) is now a thin 6-line wrapper)
 - `generate_mesh(self.aConfig_mesh, ...)` in [generate_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/generate_mesh.py) (called with `self.aConfig_mesh` dict at [pycase.py:750](file:///Users/changliao/workspace/python/pyflowline/pyflowline/classes/pycase.py#L750))
@@ -74,18 +74,18 @@ flowchart LR
 
 ### Phase 1: Boundary, DEM, CRS & `aConfig_mesh` Cleanup *(Done)*
 - Moved `convert_boundary_to_vector` to `pyearthmesh/utility/conversion/convert_boundary_to_vector.py`.
-- Added `preprocess_mesh_boundaries`, `set_boundary_based_on_dem`, and `resolve_reference_projection` in `pyearthmesh/meshes/preprocess_boundaries.py`.
+- Added `preprocess_mesh_boundaries`, `set_boundary_based_on_dem`, and `resolve_reference_projection` in `pyearthmesh/meshes/preprocess_mesh.py`.
 - Moved non-global `hexagon`/`square` CRS lookup, `dggrid` user-binary check, and DEM-boundary resolution into `check_mesh_parameters(self.aConfig_mesh, strict=False)`.
 - Switched `setup_mesh_binaries` and `generate_mesh` calls in `pycase.py` to pass `self.aConfig_mesh`.
 - Removed mesh-only attributes (bbox, projected corners, backend paths/dicts, `pProjection_reference`, `sFilename_dem`, etc.) from `flowlinecase.__dict__`.
 
 ### Phase 2: Move `preprocess_mesh` Orchestration into `pyearthmesh` *(Done)*
-- Added `preprocess_mesh_coastline(mesh_config, output_workspace, river_network_vector=None, preprocessing_config=None)` in [preprocess_boundaries.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_boundaries.py) (exported from `pyearthmesh.meshes`).
+- Added `preprocess_mesh_coastline(mesh_config, output_workspace, river_network_vector=None, preprocessing_config=None)` in [preprocess_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_mesh.py) (exported from `pyearthmesh.meshes`).
 - `pycase.py`'s `preprocess_mesh()` now only collects basin river vector paths and delegates to `preprocess_mesh_coastline(...)`.
 - Updated `tests/test_preprocess_mesh.py` to use `case.aConfig_mesh`.
 
 ### Phase 3: Clean Up Remaining `aConfig_jigsaw` / Backend Leaks in `pycase.py` *(Done)*
-- Added `update_jigsaw_river_network(mesh_config, sFilename_river_network)` and `get_lake_boundary_vector(mesh_config)` in [preprocess_boundaries.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_boundaries.py) so `pycase.py` no longer reaches into `aConfig_jigsaw` keys directly.
+- Added `update_jigsaw_river_network(mesh_config, sFilename_river_network)` and `get_lake_boundary_vector(mesh_config)` in [preprocess_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_mesh.py) so `pycase.py` no longer reaches into `aConfig_jigsaw` keys directly.
 - Moved the JIGSAW MPAS `invert_mesh.nc` update into `generate_mesh(...)` ([generate_mesh.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/generate_mesh.py)).
 - Updated `_hpc.py:114` to check `self.sMesh_type == "dggrid" or int(self.aConfig_mesh.get("iFlag_run_dggrid", 0)) == 1`.
 - Moved flat mesh-only defaults into `DEFAULT_MESH_CONFIG` in [pyearthmesh/config/config_manager.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/config/config_manager.py) and merged them into `DEFAULT_FLOWLINE_CONFIG`.
@@ -95,7 +95,7 @@ flowchart LR
 - Deferred `pyflowline/formats/convert_coordinates.py` and `pyflowline/formats/convert_attributes.py`: the files in `pyearthmesh/utility/conversion/` have different return/class APIs (`pypolygon` / `pyearthmesh.classes.vertex` vs. `pyearthriver.classes.vertex` / `edge`). Reconciling those APIs is a separate follow-up.
 
 ### Phase 5: OOP Orchestration via `MeshCase(BaseCase)` *(Done)*
-Similar to how `pyhexwatershed` drives `flowlinecase`, introduce a single concrete `MeshCase(BaseCase)` in [mesh_case.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/classes/mesh_case.py) covering all mesh types (`hexagon`, `square`, `latlon`, `mpas`, `dggrid`, `tin`, `cubicsphere`, `healpix`, `rhealpix`):
+Similar to how `pyhexwatershed` drives `flowlinecase`, introduce a single concrete `MeshCase(BaseCase)` in [meshcase.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/classes/meshcase.py) covering all mesh types (`hexagon`, `square`, `latlon`, `mpas`, `dggrid`, `tin`, `cubicsphere`, `healpix`, `rhealpix`):
 
 - **Owns `self.config`:** all mesh-only config, flags, bbox, projected corners, CRS (`pProjection_model`, `pProjection_reference`), backend paths (`sWorkspace_jigsaw`, `sWorkspace_dggrid`), and nested `aConfig_jigsaw`.
 - **Lifecycle methods on `MeshCase`:**
@@ -136,6 +136,39 @@ Mirror the existing `paths.basins` / inline `basins:` pattern so `pyflowline` ca
     mesh: ./mesh.yaml
   ```
 
+### Phase 7: Mesh-Resolution Geometric Conditioning in Step 2 (`min_edge_length_*`) *(In Progress)*
+When `pyflowline` drives `pyearthmesh` across two steps—Step 1 (`pyflowline` hydrological river simplification) and Step 2 (`pyearthmesh` mesh generation, e.g. JIGSAW)—`pyflowline` only passes feature vector paths (no resolution or minimum-edge-length parameters). Because per-feature resolutions already live in `pyearthmesh`'s `mesh.yaml` (`aConfig_jigsaw` / `aConfig_preprocessing`), **`pyearthmesh` owns the per-feature `min_edge_length_*` settings** and conditions each active feature vector one by one inside the mesh workspace (never mutating Step 1's files):
+
+| Feature | Active Flag(s) | YAML Resolution Key | YAML Min Edge Length Key (m) | Conditioning Algorithm | Output Alignment |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **River network** (polylines) | `iFlag_geom_river_network` / `iFlag_spac_river_network` | `dResolution_river_network` (km) | `min_edge_length_river_network` | `pyearthriver.enforce_min_edge_length` | Conditioned vector → `geom.msh` + re-rasterized river spacing raster |
+| **Coastline** (polygons) | `iFlag_geom_coastline` / `iFlag_spac_coastline` | `dResolution_coastline` (km) | `min_edge_length_coastline` | `pyearthmesh.utility.geometry.enforce_min_edge_length_polygon` | Conditioned vector → `geom.msh` + `convert_vector_to_global_raster` + `create_coastline_raster_buffer` |
+| **Watershed boundary** (polygons) | `iFlag_geom_watershed_boundary` / `iFlag_spac_watershed_boundary` | `dResolution_watershed_boundary` (km) | `min_edge_length_watershed_boundary` | `enforce_min_edge_length_polygon` | Conditioned vector → `geom.msh` + watershed spacing raster |
+| **Lake boundary** (polygons) | `iFlag_geom_lake_boundary` / `iFlag_spac_lake_boundary` | `dResolution_lake_boundary` (km) | `min_edge_length_lake_boundary` | `enforce_min_edge_length_polygon` | Conditioned vector → `geom.msh` + lake spacing raster |
+
+- **Defaulting rule:** Each `min_edge_length_<feature>` lives in `mesh.yaml` (`aConfig_preprocessing`). When omitted (`None`), `pyearthmesh` can either skip conditioning or derive it from the corresponding `dResolution_<feature>` (km) already defined in `mesh.yaml`; `pyflowline` never needs to pass or know about these thresholds.
+
+```mermaid
+flowchart LR
+    S1["Step 1: pyflowline\nPass all raw/simplified feature vectors\n(read-only, resolution-independent)"] --> Dispatch{"Step 2: pyearthmesh\nFor each active iFlag_spac_* / iFlag_geom_*"}
+    Dispatch --> RCond["River network\nenforce_min_edge_length(dResolution_river_network)"]
+    Dispatch --> CCond["Coastline\nextend_land_mask_to_rivers -> merge_features\n-> enforce_min_edge_length_polygon(dResolution_coastline)"]
+    Dispatch --> WCond["Watershed & Lake boundaries\nenforce_min_edge_length_polygon(dResolution_*)"]
+    RCond --> Rast["Rasterize each conditioned vector\ninto its JIGSAW spacing raster"]
+    CCond --> Rast
+    WCond --> Rast
+    RCond --> J["JIGSAW: geom.msh + spac.msh"]
+    CCond --> J
+    WCond --> J
+    Rast --> J
+```
+
+- **Implementation checklist:**
+  1. **Coastline conditioning in Step 2 (`pyearthmesh`) *(Done)*:** Wired optional `min_edge_length_meter` into [preprocess_coastline_and_land_ocean_mask()](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/utility/coastline/preprocess_coastline.py) (running [enforce_min_edge_length_polygon.py](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/utility/geometry/enforce_min_edge_length_polygon.py) after `merge_features()` and before rasterization/buffering, tracked in `preprocess_cache_manifest.json`) and forwarded it in [preprocess_mesh_coastline()](file:///Users/changliao/workspace/python/pyearthmesh/pyearthmesh/meshes/preprocess_mesh.py).
+  2. **Per-feature conditioning loop in `pyearthmesh` *(Planned)*:** Condition river network (`pyearthriver.enforce_min_edge_length`), watershed boundary, and lake boundary (`enforce_min_edge_length_polygon`) in the mesh workspace based on each feature's `iFlag_spac_*` / `iFlag_geom_*` and `dResolution_*`, and rasterize each conditioned vector when its `iFlag_spac_*` is enabled.
+  3. **JIGSAW alignment *(Planned)*:** Wire all conditioned vectors and rasters into `aConfig_jigsaw` via `MeshCase.preprocess()`.
+  4. **Spacing floor rule of thumb:** Keep JIGSAW's `hfun_hmin` $\le$ finest target `dResolution_*` (e.g. `2 km` floor for `5 km` coastline/river density) so local geometric refinement has room to conform without producing micro-slivers.
+
 ---
 
 ## 5. Resolved Decisions
@@ -144,3 +177,4 @@ Mirror the existing `paths.basins` / inline `basins:` pattern so `pyflowline` ca
 2. **Return values vs. mutating `self`:** *Resolved:* **Option B (explicit inputs and return values)**—new `pyearthmesh` helpers take plain config/paths and return explicit `dict` / `tuple` results rather than mutating `flowlinecase` in place.
 3. **`sFilename_coastline_boundary` ownership:** *Resolved:* stays in `pyearthmesh` (`aConfig_mesh` only—no `flowlinecase.sFilename_coastline_boundary` attribute).
 4. **Missing `sFilename_coastline_boundary` fallback:** Handled by `check_mesh_parameters` in `pyearthmesh` (no silent fallback to `sFilename_mesh_boundary`).
+5. **Where does mesh minimum-edge-length conditioning happen?** *Resolved:* in Step 2 (`pyearthmesh` mesh preprocessing) on workspace copies of Step 1's river network and the merged coastline, followed by single-pass rasterization of both conditioned vectors so `geom.msh` and `spac.msh` remain aligned.

@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple
 
 from pyearthriver.classes.flowline import pyflowline
 from pyearthriver.formats.export_flowline import export_flowline_to_vector
-from pyearthriver.formats.load_flowline import read_flowlines_from_vector
+from pyearthriver.formats.load_flowline import read_flowline_from_vector
 
 
 def read_flowline_vector(
@@ -35,7 +35,7 @@ def read_flowline_vector(
     if not os.path.exists(sFilename_vector_in):
         raise FileNotFoundError(f"This vector file does not exist: {sFilename_vector_in}")
 
-    aFlowline, pProjection_geojson = read_flowlines_from_vector(
+    aFlowline, pProjection_geojson = read_flowline_from_vector(
         sFilename_vector_in, return_spatial_ref=True
     )
 

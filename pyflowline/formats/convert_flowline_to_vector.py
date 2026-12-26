@@ -12,7 +12,7 @@ import os
 
 from pyearthriver.classes.flowline import pyflowline
 from pyearthriver.formats.export_flowline import export_flowline_to_vector
-from pyearthriver.formats.load_flowline import read_flowlines_from_vector
+from pyearthriver.formats.load_flowline import read_flowline_from_vector
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ def convert_flowline_to_vector(
         os.makedirs(sWorkspace_out, exist_ok=True)
 
     # Ingest flowlines and spatial reference
-    aFlowline_basin, pSpatial_ref = read_flowlines_from_vector(
+    aFlowline_basin, pSpatial_ref = read_flowline_from_vector(
         sFilename_in,
         id_field=id_field,
         return_spatial_ref=True,

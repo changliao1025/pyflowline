@@ -119,7 +119,6 @@ class pybasin:
         self.iFlag_dam = 0
 
         self.iFlag_break_by_distance = 0
-        self.iFlag_enforce_min_edge_length = 0
         self.iFlag_endorheic = 0
         self.dLongitude_outlet_degree = -9999.0
         self.dLatitude_outlet_degree = -9999.0
@@ -133,7 +132,6 @@ class pybasin:
         self.dArea_of_difference = 0.0
         self.dDistance_displace = 0.0
         self.dThreshold_break_by_distance = 5000.0
-        self.dThreshold_min_edge_length = 3000.0
         self.sWorkspace_output_basin = ""
         self.sFilename_flowline_raw = ""
         self.sFilename_flowline_filter = ""
@@ -230,14 +228,6 @@ class pybasin:
             self.iFlag_debug = int(aConfig_in["iFlag_debug"])
         else:
             self.iFlag_debug = 0
-
-        if "iFlag_enforce_min_edge_length" in aConfig_in:
-            self.iFlag_enforce_min_edge_length = int(aConfig_in["iFlag_enforce_min_edge_length"])
-        else:
-            self.iFlag_enforce_min_edge_length = 0
-
-        if "dThreshold_min_edge_length" in aConfig_in:
-            self.dThreshold_min_edge_length = float(aConfig_in["dThreshold_min_edge_length"])
 
         if "dLongitude_outlet_degree" in aConfig_in:
             self.dLongitude_outlet_degree = float(aConfig_in["dLongitude_outlet_degree"])
@@ -503,9 +493,7 @@ class pybasin:
             sWorkspace_output_basin,
             iFlag_remove_small_river=self.iFlag_remove_small_river,
             iFlag_break_by_distance=self.iFlag_break_by_distance,
-            iFlag_enforce_min_edge_length=self.iFlag_enforce_min_edge_length,
             iFlag_debug=self.iFlag_debug,
-            dThreshold_min_edge_length=self.dThreshold_min_edge_length,
         )
 
         sFilename_out = self.sFilename_flowline_simplified

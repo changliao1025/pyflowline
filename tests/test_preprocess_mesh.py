@@ -83,13 +83,13 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
         from pyflowline.classes.pycase import flowlinecase
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            river_file = Path(tmpdir) / "rivers.geojson"
+            river_file = Path(tmpdir) / "rivers_simplified.geojson"
             river_file.write_text("{}", encoding="utf-8")
 
             basin_mock = MagicMock()
-            basin_mock.sFilename_flowline_filter = str(river_file)
+            basin_mock.sFilename_flowline_simplified = str(river_file)
 
-            from pyearthmesh.classes.mesh_case import MeshCase
+            from pyearthmesh.classes.meshcase import MeshCase
 
             case = flowlinecase.__new__(flowlinecase)
             case.sWorkspace_output = tmpdir
@@ -97,6 +97,8 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
             case.pMesh_case = MeshCase(
                 {
                     "sWorkspace_output": tmpdir,
+                    "iFlag_land_ocean_mask": 1,
+                    "iFlag_preprocess_coastline": 1,
                     "aConfig_jigsaw": {"dResolution_ocean": 100.0, "dResolution_land": 50.0},
                     "aConfig_preprocessing": {"coastline_km": 10.0},
                 }
@@ -110,7 +112,7 @@ class TestPreprocessMeshConfigAndCase(unittest.TestCase):
             }
 
             with patch(
-                "pyearthmesh.utility.coastline.preprocess.preprocess_coastline_and_land_ocean_mask",
+                "pyearthmesh.utility.coastline.preprocess_coastline.preprocess_coastline_and_land_ocean_mask",
                 return_value=expected,
             ) as mock_prep:
                 result = case.preprocess_mesh()

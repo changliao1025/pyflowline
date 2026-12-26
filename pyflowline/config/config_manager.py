@@ -77,14 +77,12 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "iFlag_standalone": 1,
     "iFlag_flowline": 1,
     "iFlag_break_by_distance": 0,
-    "iFlag_enforce_min_edge_length": 0,
     "iFlag_endorheic_lake": 0,
     "nOutlet": 1,
     "dLongitude_outlet_degree": -180.0,
     "dLatitude_outlet_degree": 90.0,
     "dThreshold_small_river": 10000.0,
     "dThreshold_break_by_distance": 5000.0,
-    "dThreshold_min_edge_length": 3000.0,
     "sRegion": "susquehanna",
     "sModel": "pyflowline",
     "iCase_index": 1,
@@ -456,10 +454,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             native["dThreshold_small_river"] = float(resolutions["small_river"])
         if "break_by_distance" in resolutions and resolutions["break_by_distance"] is not None:
             native["dThreshold_break_by_distance"] = float(resolutions["break_by_distance"])
-        if "min_edge_length" in resolutions and resolutions["min_edge_length"] is not None:
-            native["dThreshold_min_edge_length"] = float(resolutions["min_edge_length"])
-        elif "river_network_km" in resolutions and resolutions["river_network_km"] is not None:
-            native["dThreshold_min_edge_length"] = float(resolutions["river_network_km"]) * 1000.0
 
     # Section 3: region
     region = raw.get("region", {})
@@ -487,7 +481,6 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "flowline": "iFlag_flowline",
             "multiple_outlet": "iFlag_multiple_outlet",
             "break_by_distance": "iFlag_break_by_distance",
-            "enforce_min_edge_length": "iFlag_enforce_min_edge_length",
             "disconnected": "iFlag_disconnected",
             "standalone": "iFlag_standalone",
             "endorheic_lake": "iFlag_endorheic_lake",

@@ -1,174 +1,185 @@
-import copy
+import math
+from collections import defaultdict
 
-import numpy as np
 from pyearthriver.formats.convert_coordinates import convert_gcs_coordinates_to_flowline
+
+# Spatial bucket resolution in degrees (1e-4 deg ≈ 11 m at the equator).
+# Checking the 3x3 neighboring buckets preserves tolerance-based pyvertex.__eq__
+# while keeping endpoint lookups O(1) amortized.
+_VERTEX_BUCKET_SCALE = 1.0e4
+
+
+def _vertex_bucket_key(pVertex):
+    return (
+        math.floor(pVertex.dLongitude_degree * _VERTEX_BUCKET_SCALE),
+        math.floor(pVertex.dLatitude_degree * _VERTEX_BUCKET_SCALE),
+    )
+
+
+def _simplify_cell_list(aCell_flowline_in):
+    """Remove returning loops from a sequence of cell IDs in O(K) time.
+
+    Whenever a cell ID reappears later in the sequence, all intermediate cells
+    between its first and last occurrence are skipped.
+    """
+    last_index = {cell_id: idx for idx, cell_id in enumerate(aCell_flowline_in)}
+    result = []
+    i = 0
+    n = len(aCell_flowline_in)
+    while i < n:
+        cell_id = aCell_flowline_in[i]
+        result.append(cell_id)
+        i = last_index[cell_id] + 1
+    return result
 
 
 def remove_returning_flowline(iMesh_type_in, aCell_intersect_in, pVertex_outlet_in):
-    aFlowline_out = list()
-    nCell = len(aCell_intersect_in)
+    """Simplify intersected flowlines by removing returning cell loops.
 
-    # lCellID_to_cell = {cell.lCellID: cell for cell in aCell_intersect_in}
-    def simplify_list(aCell_flowline_in):
-        aCell_flowline_out = copy.deepcopy(aCell_flowline_in)
-        nCell2 = len(aCell_flowline_out)
-        # iFlag_unique = check_if_duplicates(aCell_flowline_out)
-        if int(len(aCell_flowline_out) == len(set(aCell_flowline_out))):
-            return aCell_flowline_out
-        else:
-            for i in range(nCell2):
-                elem = aCell_flowline_out[i]
-                if aCell_flowline_out.count(elem) > 1:
-                    dummy = [i for i, x in enumerate(aCell_flowline_out) if x == elem]
-                    start = dummy[0]
-                    end = dummy[-1]
-                    del aCell_flowline_out[start:end]
-                    break
+    Traces each stream segment upstream from the outlet, strips returning cell
+    sequences, and constructs conceptual cell-center flowlines.
 
-            aCell_flowline_out = simplify_list(aCell_flowline_out)
-        return aCell_flowline_out
+    Parameters
+    ----------
+    iMesh_type_in : int
+        Mesh type identifier (retained for future structured-mesh diagonal pass support).
+    aCell_intersect_in : list
+        Mesh cells intersected by the flowline network, each containing ``aFlowline``.
+    pVertex_outlet_in : pyvertex
+        Initial outlet vertex location used to locate the starting flowline piece.
 
-    def retrieve_flowline_intersect_index(iSegment_in, iStream_order_in, pVertex_end_in):
-        lCellID = -1
-        iFlag_found = 1
-        pVertex_end_current = pVertex_end_in
-        aCell_flowline = list()
-        aSegment_upstream = list()
-        aVertex_end_upstream = list()
-        aStream_order = list()
-        iFlag_skip = 0
-        iFlag_previous_overlap = 0
-        while iFlag_found == 1:
-            iFlag_found = 0
-            for j in range(nCell):
-                pCell = aCell_intersect_in[j]
-                lCellID = pCell.lCellID
-                aFlowline = pCell.aFlowline
-                nFlowline = len(aFlowline)
-                for i in range(nFlowline):
-                    pFlowline = aFlowline[i]
-                    pVertex_start = pFlowline.pVertex_start
-                    pVertex_end = pFlowline.pVertex_end
-                    iStream_segment = pFlowline.iStream_segment
-                    iStream_order = pFlowline.iStream_order
-                    if (
-                        pVertex_end == pVertex_end_current
-                    ):  # be careful because this function is strict
-                        if iStream_segment == iSegment_in:
-                            dLength = pFlowline.dLength
-                            iFlag_found2, dummy2 = pCell.which_edge_cross_this_vertex(pVertex_start)
-                            iFlag_found3, dummy3 = pCell.which_edge_cross_this_vertex(pVertex_end)
-                            if iFlag_found2 == 1 and iFlag_found3 == 1:  # on the edge
-                                # same edge
-                                if dummy2.is_overlap(dummy3) == 1:
-                                    pVertex_end_current = pVertex_start
-                                    aCell_flowline.append(lCellID)
-                                    iFlag_found = 1
-                                    iFlag_previous_overlap = 1
+    Returns
+    -------
+    tuple[list, int | None, pyvertex]
+        ``(aFlowline_out, lCellID_outlet, pVertex_outlet)``.
+    """
+    aFlowline_out = []
+    if not aCell_intersect_in:
+        return aFlowline_out, None, pVertex_outlet_in
 
-                                    pass
-                                else:
-                                    if dLength < (
-                                        0.1 * pCell.dLength
-                                    ):  # because it takes a short cut
-                                        pVertex_end_current = pVertex_start
-                                        iFlag_found = 1
-                                        if iFlag_previous_overlap == 1:
-                                            aCell_flowline.append(lCellID)
-                                            iFlag_previous_overlap = 0
-                                            pass
-                                        else:
-                                            iFlag_previous_overlap = 1
-                                            pass
-                                        pass
-                                    else:
-                                        pVertex_end_current = pVertex_start
-                                        aCell_flowline.append(lCellID)
-                                        iFlag_found = 1
-
-                            else:
-                                pVertex_end_current = pVertex_start
-                                aCell_flowline.append(lCellID)
-                                iFlag_found = 1
-                                iFlag_previous_overlap = 0
-
-                            break
-
-                        else:
-                            iFlag_found2, dummy2 = pCell.which_edge_cross_this_vertex(pVertex_start)
-                            iFlag_found3, dummy3 = pCell.which_edge_cross_this_vertex(pVertex_end)
-                            if pVertex_end == pVertex_end_in:
-                                iFlag_found = 1
-                                pass
-                            else:
-                                # this is a new upstream segment location
-                                iFlag_found = 0
-                                # save the upstream information for new step
-                                aSegment_upstream.append(iStream_segment)
-                                aVertex_end_upstream.append(pVertex_end)
-                                aStream_order.append(iStream_order)
-
-                            pass
-                    pass
-
-                if iFlag_found == 1:
-                    break
-
-        # should have finished search
-        if iFlag_found == 0:
-            # reverse
-            aCell_flowline = aCell_flowline[::-1]
-            # simplify list
-            aCell_simple = simplify_list(aCell_flowline)
-            # save the output
-            nCell3 = len(aCell_simple)
-            aCoordinates = list()
-            if nCell3 > 1:
-                for i in range(nCell3):
-                    lCellID = aCell_simple[i]
-                    for j in range(nCell):
-                        if aCell_intersect_in[j].lCellID == lCellID:
-                            x = aCell_intersect_in[j].dLongitude_center_degree
-                            y = aCell_intersect_in[j].dLatitude_center_degree
-                            aCoordinates.append([x, y])
-
-                pFlowline = convert_gcs_coordinates_to_flowline(aCoordinates)
-                pFlowline.iStream_segment = iSegment_in
-                pFlowline.iStream_order = iStream_order_in
-                aFlowline_out.append(pFlowline)
-
-            sort_index = np.argsort(aStream_order)
-            # sort_index = sort_index[::-1] #can we process low order first?
-            # nUpstream = len(aSegment_upstream)
-            for i in sort_index:
-                retrieve_flowline_intersect_index(
-                    aSegment_upstream[i], aStream_order[i], aVertex_end_upstream[i]
-                )
-                pass
-            pass
-
-        return
+    lCellID_to_cell = {}
+    endpoint_buckets = defaultdict(list)
 
     dDistance_min = float("inf")
-    lCellID_outlet = lCellIndex_outlet = lFlowlineIndex_outlet = None
-    for j, pCell in enumerate(aCell_intersect_in):
-        for i, pFlowline in enumerate(pCell.aFlowline):
-            dDiatance = pFlowline.pVertex_end.calculate_distance(pVertex_outlet_in)
-            if dDiatance < dDistance_min:
-                dDistance_min = dDiatance
+    lCellID_outlet = None
+    pFlowline_outlet = None
+
+    for cell_idx, pCell in enumerate(aCell_intersect_in):
+        lCellID_to_cell[pCell.lCellID] = pCell
+        for fl_idx, pFlowline in enumerate(pCell.aFlowline):
+            pVertex_end = pFlowline.pVertex_end
+            endpoint_buckets[_vertex_bucket_key(pVertex_end)].append(
+                (cell_idx, fl_idx, pCell, pFlowline)
+            )
+            dDistance = pVertex_end.calculate_distance(pVertex_outlet_in)
+            if dDistance < dDistance_min:
+                dDistance_min = dDistance
                 lCellID_outlet = pCell.lCellID
-                lCellIndex_outlet = j
-                lFlowlineIndex_outlet = i
+                pFlowline_outlet = pFlowline
 
-    # loop through
-    pFlowline = aCell_intersect_in[lCellIndex_outlet].aFlowline[lFlowlineIndex_outlet]
-    iStream_segment = pFlowline.iStream_segment
-    iStream_order = pFlowline.iStream_order
-    pVertex_outlet = pFlowline.pVertex_end
+    if pFlowline_outlet is None:
+        return aFlowline_out, None, pVertex_outlet_in
 
-    retrieve_flowline_intersect_index(iStream_segment, iStream_order, pVertex_outlet)
+    def _iter_ending_at(pVertex_target):
+        bx, by = _vertex_bucket_key(pVertex_target)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                bucket = endpoint_buckets.get((bx + dx, by + dy))
+                if not bucket:
+                    continue
+                for entry in bucket:
+                    if entry[3].pVertex_end == pVertex_target:
+                        yield entry
 
-    # update outlet location since the conceptual flowline use center
-    pVertex_outlet = aFlowline_out[0].pVertex_end
+    pVertex_outlet = pFlowline_outlet.pVertex_end
+    visited_segments = {pFlowline_outlet.iStream_segment}
+    stack = [
+        (
+            pFlowline_outlet.iStream_segment,
+            pFlowline_outlet.iStream_order,
+            pVertex_outlet,
+        )
+    ]
+
+    while stack:
+        iSegment_in, iStream_order_in, pVertex_end_in = stack.pop()
+        pVertex_end_current = pVertex_end_in
+        aCell_flowline = []
+        aUpstream = []
+        iFlag_previous_overlap = 0
+        visited_pieces = set()
+
+        while True:
+            matching_entry = None
+            for cell_idx, fl_idx, pCell, pFlowline in _iter_ending_at(pVertex_end_current):
+                piece_key = (cell_idx, fl_idx)
+                if pFlowline.iStream_segment == iSegment_in:
+                    if matching_entry is None and piece_key not in visited_pieces:
+                        matching_entry = (piece_key, pCell, pFlowline)
+                elif pFlowline.pVertex_end != pVertex_end_in:
+                    seg_id = pFlowline.iStream_segment
+                    if seg_id not in visited_segments:
+                        visited_segments.add(seg_id)
+                        aUpstream.append((pFlowline.iStream_order, seg_id, pFlowline.pVertex_end))
+
+            if matching_entry is None:
+                break
+
+            piece_key, pCell, pFlowline = matching_entry
+            visited_pieces.add(piece_key)
+
+            lCellID = pCell.lCellID
+            pVertex_start = pFlowline.pVertex_start
+            pVertex_end = pFlowline.pVertex_end
+            dLength = pFlowline.dLength
+
+            iFlag_found2, dummy2 = pCell.which_edge_cross_this_vertex(pVertex_start)
+            iFlag_found3, dummy3 = pCell.which_edge_cross_this_vertex(pVertex_end)
+
+            if iFlag_found2 == 1 and iFlag_found3 == 1:  # on the edge
+                if dummy2.is_overlap(dummy3) == 1:
+                    aCell_flowline.append(lCellID)
+                    iFlag_previous_overlap = 1
+                elif dLength < (0.1 * pCell.dLength):  # short cut
+                    if iFlag_previous_overlap == 1:
+                        aCell_flowline.append(lCellID)
+                        iFlag_previous_overlap = 0
+                    else:
+                        iFlag_previous_overlap = 1
+                else:
+                    aCell_flowline.append(lCellID)
+                    iFlag_previous_overlap = 0
+            else:
+                aCell_flowline.append(lCellID)
+                iFlag_previous_overlap = 0
+
+            pVertex_end_current = pVertex_start
+
+        aCell_flowline.reverse()
+        aCell_simple = _simplify_cell_list(aCell_flowline)
+
+        if len(aCell_simple) > 1:
+            aCoordinates = [
+                [
+                    lCellID_to_cell[cell_id].dLongitude_center_degree,
+                    lCellID_to_cell[cell_id].dLatitude_center_degree,
+                ]
+                for cell_id in aCell_simple
+            ]
+            pFlowline_simple = convert_gcs_coordinates_to_flowline(aCoordinates)
+            pFlowline_simple.iStream_segment = iSegment_in
+            pFlowline_simple.iStream_order = iStream_order_in
+            aFlowline_out.append(pFlowline_simple)
+
+        if aUpstream:
+            # Sort ascending by stream order and push in reverse so the stack
+            # processes lower stream orders first (matching original DFS order).
+            aUpstream.sort(key=lambda item: item[0])
+            for iStream_order_up, iSegment_up, pVertex_end_up in reversed(aUpstream):
+                stack.append((iSegment_up, iStream_order_up, pVertex_end_up))
+
+    # Update outlet location since the conceptual flowline uses cell centers
+    if aFlowline_out:
+        pVertex_outlet = aFlowline_out[0].pVertex_end
 
     return aFlowline_out, lCellID_outlet, pVertex_outlet

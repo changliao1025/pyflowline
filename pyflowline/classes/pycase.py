@@ -647,8 +647,14 @@ class flowlinecase:
             # Prepare lists of flowline and output files for all basins
             mesh_cache = get_mesh_cache()
             for pBasin in self.aBasin:
+                sFilename_flowline_cond = self.pMesh_case.get_conditioned_river_network(
+                    pBasin.sFilename_flowline_simplified
+                )
                 aCell_intersect_basin = pBasin.basin_reconstruct_topological_relationship(
-                    iMesh_type, sFilename_mesh, mesh_cache=mesh_cache
+                    iMesh_type,
+                    sFilename_mesh,
+                    mesh_cache=mesh_cache,
+                    sFilename_flowline_in=sFilename_flowline_cond,
                 )
 
                 aFlowline_conceptual = aFlowline_conceptual + pBasin.aFlowline_basin_conceptual

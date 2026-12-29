@@ -514,7 +514,7 @@ class pybasin:
         return aFlowline_basin_simplified
 
     def basin_reconstruct_topological_relationship(
-        self, iMesh_type, sFilename_mesh, mesh_cache=None
+        self, iMesh_type, sFilename_mesh, mesh_cache=None, sFilename_flowline_in=None
     ):
         """
         Run the basin topologic relationship reconstruction
@@ -523,6 +523,7 @@ class pybasin:
             iMesh_type (int): Mesh type
             sFilename_mesh (str): Filename of the geojson mesh
             mesh_cache (MeshRTreeCache, optional): Mesh R-tree cache for reuse across basins
+            sFilename_flowline_in (str, optional): Flowline GeoJSON path to intersect (defaults to ``self.sFilename_flowline_simplified``)
 
         Returns:
             list [pyflowline]: A list of intersected cells
@@ -530,7 +531,8 @@ class pybasin:
         print("Basin ", self.sBasinID, "Start topology reconstruction")
         ptimer = pytimer()
         sWorkspace_output_basin = self.sWorkspace_output_basin
-        sFilename_flowline_in = self.sFilename_flowline_simplified
+        if not sFilename_flowline_in:
+            sFilename_flowline_in = self.sFilename_flowline_simplified
         sFilename_flowline_intersect_out = self.sFilename_flowline_intersect
 
         sys.stdout.flush()
@@ -551,8 +553,8 @@ class pybasin:
                 sFilename_out = "flowline_intersect_flowline_with_mesh.geojson"
                 sFilename_out = os.path.join(sWorkspace_output_basin, sFilename_out)
                 export_flowline_to_vector(aFlowline_intersect_all, sFilename_out)
-        except:
-            print("Error in flowline and mesh intersection.")
+        except Exception as exc:
+            print(f"Error in flowline and mesh intersection: {exc}")
 
         sys.stdout.flush()
         # not an ideal setup, but it could be improved

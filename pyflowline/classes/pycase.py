@@ -123,6 +123,7 @@ class flowlinecase:
         self.iFlag_force_watershed_boundary = 0
         self.iFlag_endorheic_lake = 0
         self.sFilename_lake_boundary_vector = ""
+        self.sFilename_watershed_boundary_vector = ""
         self.iFlag_simplification = 1  # user can turn on/off
         self.iFlag_create_mesh = 1
         self.iFlag_intersect = 1
@@ -255,6 +256,14 @@ class flowlinecase:
         ):
             self.sFilename_lake_boundary_vector = aConfig_in["sFilename_lake_boundary_vector"]
 
+        if (
+            "sFilename_watershed_boundary_vector" in aConfig_in
+            and aConfig_in["sFilename_watershed_boundary_vector"]
+        ):
+            self.sFilename_watershed_boundary_vector = aConfig_in[
+                "sFilename_watershed_boundary_vector"
+            ]
+
         if "sWorkspace_bin" in aConfig_in:
             self.sWorkspace_bin = aConfig_in["sWorkspace_bin"]
 
@@ -381,6 +390,7 @@ class flowlinecase:
                         "sFilename_flowline_filter",
                         "sFilename_flowline_raw",
                         "sFilename_flowline_topo",
+                        "sFilename_watershed_boundary",
                     ]
                     for i in range(n_basins):
                         sBasin = f"{i + 1:08d}"
@@ -522,24 +532,29 @@ class flowlinecase:
         return
 
     def pyflowline_convert_watershed_boundary_to_vector(self):
-        # convert watershed boundary to vector
-        # this boundary is currently only used for mesh generation purpose
-        # in the future, there may be a list of boundary file for mesh generation
-        # we can either provide a merged boundary file or a list of boundary files
+        # Convert per-basin watershed boundary files when configured;
+        # otherwise fall back to case-level or PyEarthMesh watershed boundary vector.
+        if self.iFlag_force_watershed_boundary != 1:
+            return
 
-        iFlag_future = 1
-        if iFlag_future == 1:
-            if self.iFlag_force_watershed_boundary == 1:
-                for pBasin in self.aBasin:
-                    pBasin.basin_convert_watershed_boundary_to_vector()
-                    pass
-            pass
-        else:
-            # single watershed boundary
-            sFilename_raw = self.sFilename_watershed_boundary
-            sFilename_out = self.sFilename_watershed_boundary_geojson
-            convert_boundary_to_vector(sFilename_raw, sFilename_out)
-            pass
+        has_basin_boundary = False
+        for pBasin in self.aBasin:
+            if getattr(pBasin, "sFilename_watershed_boundary", ""):
+                has_basin_boundary = True
+                pBasin.basin_convert_watershed_boundary_to_vector()
+
+        if not has_basin_boundary:
+            sFilename_raw = (
+                self.sFilename_watershed_boundary_vector
+                or self.sFilename_watershed_boundary
+                or self.pMesh_case.watershed_boundary_vector
+            )
+            if sFilename_raw and os.path.isfile(sFilename_raw):
+                convert_boundary_to_vector(
+                    sFilename_raw,
+                    self.sFilename_watershed_boundary_geojson,
+                    iFlag_largest_polygon_in=1,
+                )
 
         return
 
@@ -773,18 +788,40 @@ class flowlinecase:
         ptimer = pytimer()
         ptimer.start()
         if self.iFlag_force_watershed_boundary == 1:
+            # Collect watershed boundary vector files: per-basin first, then case/mesh fallback
+            aBoundary_files = [
+                pBasin.sFilename_watershed_boundary_geojson
+                for pBasin in self.aBasin
+                if getattr(pBasin, "sFilename_watershed_boundary_geojson", "")
+                and os.path.isfile(pBasin.sFilename_watershed_boundary_geojson)
+            ]
+            if not aBoundary_files:
+                sFilename_fallback = (
+                    self.sFilename_watershed_boundary_geojson
+                    if self.sFilename_watershed_boundary_geojson
+                    and os.path.isfile(self.sFilename_watershed_boundary_geojson)
+                    else (
+                        self.sFilename_watershed_boundary_vector
+                        or self.sFilename_watershed_boundary
+                        or self.pMesh_case.watershed_boundary_vector
+                    )
+                )
+                if sFilename_fallback and os.path.isfile(sFilename_fallback):
+                    aBoundary_files.append(sFilename_fallback)
+
+            if not aBoundary_files:
+                print("Watershed boundary vector file does not exist!")
+                ptimer.stop()
+                return
+
             # read the watershed boundary
             aBoundary_geometry = []
-            for pBasin in self.aBasin:
-                if not os.path.isfile(pBasin.sFilename_watershed_boundary_geojson):
-                    print("Watershed boundary geojson file does not exist!")
-                    return
-
-                # Read boundary geometries
-                pDataSource = ogr.Open(pBasin.sFilename_watershed_boundary_geojson)
+            for sBoundary_file in aBoundary_files:
+                pDataSource = ogr.Open(sBoundary_file)
+                if pDataSource is None:
+                    print(f"Failed to open watershed boundary vector file: {sBoundary_file}")
+                    continue
                 pLayer = pDataSource.GetLayer(0)
-                # Get spatial reference
-                pSpatialRef = pLayer.GetSpatialRef()
                 # Process each boundary feature
                 for pFeature in pLayer:
                     pGeometry = pFeature.GetGeometryRef()

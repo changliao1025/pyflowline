@@ -77,6 +77,7 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "iFlag_standalone": 1,
     "iFlag_flowline": 1,
     "iFlag_break_by_distance": 0,
+    "iFlag_force_watershed_boundary": 0,
     "iFlag_endorheic_lake": 0,
     "nOutlet": 1,
     "dLongitude_outlet_degree": -180.0,
@@ -97,6 +98,7 @@ DEFAULT_FLOWLINE_CONFIG: dict[str, Any] = {
     "sFilename_model_configuration": "",
     "sFilename_mesh_configuration": "",
     "sFilename_lake_boundary_vector": "",
+    "sFilename_watershed_boundary_vector": "",
     "sFilename_basins": "",
 }
 
@@ -483,6 +485,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "break_by_distance": "iFlag_break_by_distance",
             "disconnected": "iFlag_disconnected",
             "standalone": "iFlag_standalone",
+            "force_watershed_boundary": "iFlag_force_watershed_boundary",
             "endorheic_lake": "iFlag_endorheic_lake",
             "simulation": "iFlag_simulation",
             "visualization": "iFlag_visualization",
@@ -490,6 +493,10 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
         for flag_k, native_k in flag_map.items():
             if flag_k in flags and flags[flag_k] is not None:
                 native[native_k] = int(flags[flag_k])
+
+        for k, v in flags.items():
+            if k.startswith("iFlag_") and v is not None:
+                native[k] = int(v)
 
     # Section 5: paths
     paths = raw.get("paths", {})
@@ -501,6 +508,7 @@ def compile_workflow(spec_or_config: dict[str, Any] | WorkflowSpec) -> dict[str,
             "workspace_project": "sWorkspace_project",
             "workspace_bin": "sWorkspace_bin",
             "lake_boundary_vector": "sFilename_lake_boundary_vector",
+            "watershed_boundary_vector": "sFilename_watershed_boundary_vector",
             "basins": "sFilename_basins",
             "mesh_configuration": "sFilename_mesh_configuration",
             "flowline_info": "sFilename_flowline_info",
@@ -590,6 +598,7 @@ def load_workflow_config(filename: str | Path) -> dict[str, Any]:
         "sWorkspace_project",
         "sWorkspace_bin",
         "sFilename_lake_boundary_vector",
+        "sFilename_watershed_boundary_vector",
         "sFilename_basins",
         "sFilename_mesh_configuration",
     ]
